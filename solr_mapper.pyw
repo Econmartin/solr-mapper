@@ -50,6 +50,7 @@ SPOTS = {
 }
 LEVERS = ("Z", "Slider", "Dial")    # these stay where you put them; the others spring back to the middle
 UPRIGHT = ("Y", "Ry")               # these look up and down; the others look left and right
+PAIRS = {"X": "Y", "Y": "X", "Rx": "Ry", "Ry": "Rx"}     # the two directions of one stick
 SELECTOR = {"select1", "select2", "select3", "select4"}     # one of these is always on
 
 # ---------------------------------------------------------------- sticks
@@ -1410,9 +1411,12 @@ class App:
                 self.speed.set(round(m.get("speed", 1.0) * 100))
                 self.reverse.set(bool(m.get("invert")))
             end = m.get(self.slot_var.get())
+            pair = PAIRS.get(self.pick[2:])
             way = AXIS_NAMES[self.pick[2:]][1 if self.slot_var.get() == "low" else 2]
             text = {"none": f"{way}: choose an action from the list.", "two": f"{way}: {self.action_name(end)}" + self.advice(end),
-                    "mouse": "Moves the view like a mouse does. Push further to look faster.",
+                    "mouse": "Moves the view like a mouse does. Push further to look faster."
+                    + (f" {AXIS_NAMES[pair][0]} doesn't look yet: pick that direction to change it."
+                       if pair and self.mapping.get(f"{self.pick[0]}:{pair}", {}).get("mode") != "mouse" else ""),
                     "throttle": "The lever sets your speed through the game link. It waits until you move it."}[mode]
         else:
             text = f"Does: {self.action_name(m.get('press'))}" + self.advice(m.get("press"))
@@ -1450,7 +1454,7 @@ class App:
                 self.engine.own[self.pick] = {**old, "mode": self.mode.get()}
                 if self.mode.get() == "throttle" and self.pick[2:] == "Z":
                     self.engine.own[self.pick].setdefault("invert", True)   # the Sol-R's lever is at zero when it's back
-                pair = {"X": "Y", "Y": "X", "Rx": "Ry", "Ry": "Rx"}.get(self.pick[2:])
+                pair = PAIRS.get(self.pick[2:])
                 if self.mode.get() == "mouse" and pair:     # looking needs both directions
                     self.engine.own.setdefault(f"{self.pick[0]}:{pair}", {"mode": "mouse"})
         self.change(go)

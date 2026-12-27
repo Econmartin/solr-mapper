@@ -1,62 +1,114 @@
-# Sol-R Mapper
+# Sol-R Mapper for EVE Frontier
 
-Maps two Thrustmaster Sol-R sticks (left and right) to EVE Frontier controls. EVE Frontier has no built-in
-profile for the left Sol-R stick, so without this its axes and buttons do nothing in the game.
+Fly EVE Frontier with a pair of Thrustmaster Sol-R sticks. See both sticks on screen, press any button, choose what it
+does, and fly.
 
-## Start it
+![The mapper, showing both sticks and what each control does](docs/mapper.png)
 
-Double-click `SolR-Mapper.bat`. It needs Windows and Python 3 with tkinter, and nothing else to install.
+EVE Frontier has a built-in profile for the right Sol-R stick only, so the left one does nothing in the game. This app
+reads both sticks, presses the game's own shortcuts for you, and uses the game's external-programs link, GHOST PROTOCOL,
+for things a key can't do, such as a smooth throttle.
 
-1. With the mapper stopped, move or press something on a stick, or click it on the picture.
-2. Pick what it should do from the list, or click **Use a key I press**.
-3. Click **Start**, then click into the game. Keys are only sent while EVE Frontier is the window in front.
+This is a fan project, not made or endorsed by CCP or Thrustmaster.
 
-## The picture
+## Features
 
-Bright orange is what you're pressing now, dark orange is what's set up, and white outlines what you're editing. The
-numbers match the ones printed on the Sol-R. Some, such as the trigger, have no printed number: press
-one and it lights up under **Other buttons**. Set it like any other, and use **My name for it** to call it Trigger.
+- **Live picture of both sticks.** Whatever you press lights up, and a list beside each grip shows what's set.
+- **Any game shortcut or key** on any button, hat, tilt, twist or thumbstick.
+- **Smooth throttle** from the lever.
+- **Look around** with a stick or thumbstick, with its own speed.
+- **Ship modules by name** and throttle presets, with no key needed.
+- **Several mappings**, and a stick button to swap between them while you fly.
+- **Share a mapping** as a short code to paste in a chat.
+- **Works alongside your keyboard and mouse**, and only while EVE Frontier is the window in front.
 
-## What a control can do
+## Get started
 
-- **Press a game shortcut** or any key, for as long as it's held.
-- **Two actions, one each way**, for an axis: for example strafe left and strafe right.
-- **Look around**, for a stick or thumbstick: moves the view like a mouse. Click into space first, so the game holds
-  the mouse. In a menu it moves the pointer instead.
-- **Smooth throttle**, for a lever.
-- **Direct actions** that need no key: throttle presets, ship modules on/off by name, fleet calls and more.
-- **Swap mappings** from a stick button, without stopping.
+You need Windows, [Python 3](https://www.python.org/downloads/) and EVE Frontier. There is nothing else to install.
 
-The throttle and direct actions go through the game's own external-programs link, GHOST PROTOCOL. Click
-**Connect to game** in the mapper, then **Allow** in the game. You can revoke it in the game's settings. The
-mapper never asks for wallet or combat permission.
+1. On this page, click **Code > Download ZIP** and unzip it, or clone the repo.
+2. Plug in both sticks and double-click `SolR-Mapper.bat`.
+3. With EVE Frontier running, click **Connect to game**, then **Allow** in the game. This is for the throttle and
+   modules, and it also reads your own shortcuts. You can end it any time in the game's settings, under GHOST PROTOCOL.
+4. Pick a mapping at the top, click **Start**, then click into the game.
 
-## Several mappings
+If the game isn't in `C:\CCP\EVE Frontier`, change the `GHOST` path near the top of `solr_mapper.pyw`.
 
-Pick the mapping to use at the top of the window. **Manage** makes, renames and deletes them.
+## Set a control
 
-Set a stick button to **Swap: to the next mapping**, or to one mapping by name, to change while you fly. That
-button works in every mapping, so you can always swap back. You hear a sound when it changes, anything held is let
-go, and the throttle waits until you move the lever.
+1. Click **Stop** if the mapper is running.
+2. Press or move it on the stick, or click it on the picture.
+3. Click an action in the list. Type in **Find an action** to narrow it down, or click **Use a key I press**.
 
-**Share** copies a mapping as a short code to paste in a chat, or saves it as a file. To add someone else's, copy
-their code and choose **Add from a copied code**, or open their file. The mapper stops when you add one, so you can
-look it over first. Game shortcuts follow each player's own keys.
+It saves as you go. **Clear** removes what's set, and **My name for it** gives a control a name you'll recognise.
 
-## Which stick steers
+The numbers match the ones printed on the Sol-R. Buttons without one, such as the trigger, light up under **Other
+buttons** when you press them.
 
-EVE Frontier always steers with the right Sol-R stick by itself, and its **Stick layout: Swapped** setting doesn't
-change that. The mapping **Right flies, left looks** works with it. To steer with the left stick instead, turn off
-**Enable Gamepad** in the game and map everything on the right stick here.
+Tilts, twists, thumbsticks and levers can do one of these:
+
+| Choice | What it does |
+|---|---|
+| **An action each way** | One action for each direction, such as strafe left and strafe right |
+| **Look around** | Moves the view like a mouse. Click into space first, so the game holds the mouse |
+| **Smooth throttle** | Levers only. The lever sets your speed |
+
+## Good to know
+
+- **The game steers with the right stick by itself**, and already uses some of its buttons. Anything you add there
+  happens as well as what the game does. The game's **Stick layout: Swapped** setting doesn't affect the Sol-R.
+- **To steer with the left stick**, turn off **Enable Gamepad** in the game, then map everything on the right stick here.
+- **Actions marked "Needs a key set in the game"** have no shortcut yet. Give them one in the game's settings, then click
+  **Refresh from game**.
+- **ALT clashes.** Strafe and roll use ALT by default, which changes what other held keys do. If two controls get in each
+  other's way, give those actions a single key in the game.
+
+## Mappings
+
+**Manage** makes, renames and deletes mappings. Good ones to start from:
+
+| Mapping | Idea |
+|---|---|
+| **Right flies, left looks** | The game steers with the right stick, and the left one looks around |
+| **Left hand flies** | All movement on the left stick |
+| **Main** | Strafe on the left stick and thumbstick, turn with the twist |
+
+Set a button to **Swap: to the next mapping** to change while you fly. It works in every mapping, so you can always swap
+back.
+
+**Share** copies a mapping as a code or saves it as a file. To use someone else's, copy their code and choose **Add from
+a copied code**. The mapper stops when you add one, so you can look it over first.
+
+## Have different sticks? Ask your AI agent
+
+This app is built for the Sol-R, but it's one Python file that a coding agent can adapt. Point yours at this repo and
+ask something like:
+
+> Read this repo, then make me a version for my [your sticks] in EVE Frontier. Find my sticks' USB ids, buttons and axes
+> on this PC first, and ask me to press things when you need to check which is which.
+
+What it will need to change in `solr_mapper.pyw`:
+
+| Part | What it is |
+|---|---|
+| `VID`, `PIDS`, `NAMES` | The USB ids and names of the two sticks |
+| `NBUTTONS`, `AXES`, `AXIS_INDEX` | How many buttons there are, and which axes |
+| `AXIS_NAMES`, `LEVERS`, `UPRIGHT`, `PAIRS` | Plain names for each axis, and how each one moves |
+| `SPOTS` and `Picture.draw` | Which button is where, and the drawing |
+
+Everything else, such as mappings, sharing and the game link, works the same for any stick.
+
+## Safety
+
+- It changes no game files, and lets go of every key when you stop or switch window.
+- It asks GHOST PROTOCOL for observe, navigation, ship, cargo and interface access. It never asks for your wallet.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `solr_mapper.pyw` | The app |
-| `mappings/` | Your mappings, one file each, saved each time you change them |
-| `settings.json` | This PC's settings, such as swap buttons (not in Git) |
+| `mappings/` | The mappings, one file each |
+| `settings.json` | Your PC's own settings, made on first use and kept out of Git |
 | `frontier_keys.json` | The game's shortcuts, updated by **Refresh from game** |
-| `tests/` | Checks that run without pressing keys or contacting the game |
-
-The game's path is set near the top of `solr_mapper.pyw` (`GHOST`).
+| `tests/` | Checks with pretend sticks. They press no keys and don't contact the game: `python tests/test_mapper.py` |

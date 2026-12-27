@@ -2,40 +2,25 @@
  "app": "solr-mapper",
  "name": "Right flies, left looks",
  "mapping": {
-  "L:X": {
-   "mode": "mouse"
-  },
   "L:Y": {
    "mode": "mouse"
   },
   "L:Rz": {
-   "mode": "two",
    "low": {
     "cmd": "frontier.navigation.roll_left"
    },
    "high": {
     "cmd": "frontier.navigation.roll_right"
    },
+   "mode": "two",
    "level": 0.35
   },
   "L:Rx": {
    "mode": "two",
-   "low": {
-    "cmd": "frontier.navigation.decrease_horizontal_strafe"
-   },
-   "high": {
-    "cmd": "frontier.navigation.increase_horizontal_strafe"
-   },
    "level": 0.35
   },
   "L:Ry": {
    "mode": "two",
-   "low": {
-    "cmd": "frontier.navigation.increase_vertical_strafe"
-   },
-   "high": {
-    "cmd": "frontier.navigation.decrease_vertical_strafe"
-   },
    "level": 0.35
   },
   "L:Z": {
@@ -95,6 +80,39 @@
   "R:B44": {
    "press": {
     "cmd": "CmdZoomOut"
+   }
+  },
+  "L:X": {
+   "mode": "mouse"
+  },
+  "R:Ry": {
+   "mode": "two",
+   "level": 0.1,
+   "low": {
+    "cmd": "frontier.navigation.increase_vertical_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.assisted_strafe_down"
+   }
+  },
+  "R:Rx": {
+   "mode": "two",
+   "level": 0.35,
+   "low": {
+    "cmd": "frontier.navigation.decrease_horizontal_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.increase_horizontal_strafe"
+   }
+  },
+  "R:Rz": {
+   "mode": "two",
+   "level": 0.35,
+   "high": {
+    "cmd": "frontier.navigation.roll_right"
+   },
+   "low": {
+    "cmd": "frontier.navigation.roll_left"
    }
   }
  },

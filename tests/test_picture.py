@@ -111,10 +111,12 @@ a.engine.own["L:Y"] = {"mode": "two", "low": {"key": "W"}}
 a.select("L:X", "low")
 a.mode.set("mouse"); a.set_mode()
 ck("up and down keep what they already do", a.mapping["L:Y"]["mode"], "two")
+ck("and it says so", "forward and back doesn't look yet" in a.now["text"])
 del a.engine.own["L:Y"], a.engine.own["L:X"]
 a.select("L:X", "low")
 a.mode.set("mouse"); a.set_mode(); spin()
 ck("both directions look", [a.mapping.get(c, {}).get("mode") for c in ("L:X", "L:Y")], ["mouse", "mouse"])
+ck("nothing to say when both look", "yet" in a.now["text"], False)
 ck("a stick has no throttle choice", (bool(a.modes["throttle"].winfo_manager()), bool(a.modes["mouse"].winfo_manager())), (False, True))
 engine, keys_ = a.engine, a.engine.sender
 engine.in_front = lambda: True

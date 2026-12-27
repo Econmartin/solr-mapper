@@ -2,54 +2,44 @@
  "app": "solr-mapper",
  "name": "Left hand flies",
  "mapping": {
-  "L:X": {
-   "mode": "two",
-   "low": {
-    "cmd": "frontier.navigation.yaw_left"
-   },
-   "high": {
-    "cmd": "frontier.navigation.yaw_right"
-   },
-   "level": 0.35
-  },
   "L:Y": {
-   "mode": "two",
    "low": {
     "cmd": "frontier.navigation.pitch_up"
    },
    "high": {
     "cmd": "frontier.navigation.pitch_down"
    },
+   "mode": "two",
    "level": 0.35
   },
   "L:Rz": {
-   "mode": "two",
    "low": {
     "cmd": "frontier.navigation.roll_left"
    },
    "high": {
     "cmd": "frontier.navigation.roll_right"
    },
+   "mode": "two",
    "level": 0.35
   },
   "L:Rx": {
-   "mode": "two",
    "low": {
     "cmd": "frontier.navigation.decrease_horizontal_strafe"
    },
    "high": {
     "cmd": "frontier.navigation.increase_horizontal_strafe"
    },
+   "mode": "two",
    "level": 0.35
   },
   "L:Ry": {
-   "mode": "two",
    "low": {
     "cmd": "frontier.navigation.increase_vertical_strafe"
    },
    "high": {
     "cmd": "frontier.navigation.decrease_vertical_strafe"
    },
+   "mode": "two",
    "level": 0.35
   },
   "L:Z": {
@@ -115,6 +105,16 @@
    "press": {
     "cmd": "frontier.hud.camera.reset"
    }
+  },
+  "L:X": {
+   "low": {
+    "cmd": "frontier.navigation.yaw_left"
+   },
+   "high": {
+    "cmd": "frontier.navigation.yaw_right"
+   },
+   "mode": "two",
+   "level": 0.35
   }
  },
  "names": {}
