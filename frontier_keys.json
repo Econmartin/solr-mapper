@@ -1,0 +1,1262 @@
+[
+ {
+  "category": "assisted_flight",
+  "key": "CTRL",
+  "label": "Brake",
+  "name": "frontier.navigation.assisted_brake",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "Q",
+  "label": "Decelerate",
+  "name": "frontier.navigation.assisted_decrease_speed",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "E",
+  "label": "Accelerate",
+  "name": "frontier.navigation.assisted_increase_speed",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "ALT-Q",
+  "label": "Roll Left",
+  "name": "frontier.navigation.assisted_roll_left",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "ALT-E",
+  "label": "Roll Right",
+  "name": "frontier.navigation.assisted_roll_right",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "S",
+  "label": "Strafe Down",
+  "name": "frontier.navigation.assisted_strafe_down",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "A",
+  "label": "Strafe Left",
+  "name": "frontier.navigation.assisted_strafe_left",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "D",
+  "label": "Strafe Right",
+  "name": "frontier.navigation.assisted_strafe_right",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "W",
+  "label": "Strafe Up",
+  "name": "frontier.navigation.assisted_strafe_up",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "",
+  "label": "Throttle Limit Down",
+  "name": "frontier.navigation.assisted_throttle_limit_down",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "",
+  "label": "Throttle Limit Up",
+  "name": "frontier.navigation.assisted_throttle_limit_up",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "",
+  "label": "Thrust Backward",
+  "name": "frontier.navigation.thrust_back",
+  "reviewed": false
+ },
+ {
+  "category": "assisted_flight",
+  "key": "",
+  "label": "Free Look",
+  "name": "frontier.navigation.thrust_forward",
+  "reviewed": false
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Cycle Fleet Broadcast Recipients",
+  "name": "CmdCycleFleetBroadcastScope",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Spotted an Enemy",
+  "name": "CmdFleetBroadcast_EnemySpotted",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Need Armor",
+  "name": "CmdFleetBroadcast_HealArmor",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Need Capacitor",
+  "name": "CmdFleetBroadcast_HealCapacitor",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Need Shield",
+  "name": "CmdFleetBroadcast_HealShield",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Request That the Fleet Hold Position",
+  "name": "CmdFleetBroadcast_HoldPosition",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: In Position at",
+  "name": "CmdFleetBroadcast_InPosition",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Jump to Beacon",
+  "name": "CmdFleetBroadcast_JumpBeacon",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: At Location",
+  "name": "CmdFleetBroadcast_Location",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Need Backup",
+  "name": "CmdFleetBroadcast_NeedBackup",
+  "reviewed": true
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast Radial Menu",
+  "name": "CmdOpenBroadcastRadialMenu",
+  "reviewed": false
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Align to",
+  "name": "CmdSendBroadcast_AlignToItemID",
+  "reviewed": false
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Jump to",
+  "name": "CmdSendBroadcast_JumpToItemID",
+  "reviewed": false
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Target (Selected)",
+  "name": "CmdSendBroadcast_Target",
+  "reviewed": false
+ },
+ {
+  "category": "broadcasts",
+  "key": "",
+  "label": "Broadcast: Warp to",
+  "name": "CmdSendBroadcast_WarpToItemID",
+  "reviewed": false
+ },
+ {
+  "category": "casting",
+  "key": "F",
+  "label": "Cast",
+  "name": "frontier.cast.cast",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "NUM PLUS",
+  "label": "Approach",
+  "name": "CmdApproachItem",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Lock target",
+  "name": "CmdLockTargetItem",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Primary Fire",
+  "name": "CmdPrimaryFire",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "R",
+  "label": "Reload Ammo",
+  "name": "CmdReloadAmmo",
+  "reviewed": true
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Show info",
+  "name": "CmdShowItemInfo",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: 1",
+  "name": "CmdTagItem_1",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item from sequence: 1, 2 or 3",
+  "name": "CmdTagItem_123",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item from sequence: 1 through 9",
+  "name": "CmdTagItem_123456789",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: 2",
+  "name": "CmdTagItem_2",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: 3",
+  "name": "CmdTagItem_3",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: A",
+  "name": "CmdTagItem_A",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item from sequence: A, B or C",
+  "name": "CmdTagItem_ABC",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item from sequence: A through I",
+  "name": "CmdTagItem_ABCDEFGHI",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: B",
+  "name": "CmdTagItem_B",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: C",
+  "name": "CmdTagItem_C",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Untag item",
+  "name": "CmdTagItem_None",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: X",
+  "name": "CmdTagItem_X",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item from sequence: X, Y or Z",
+  "name": "CmdTagItem_XYZ",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: Y",
+  "name": "CmdTagItem_Y",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Tag item as: Z",
+  "name": "CmdTagItem_Z",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Toggle lock target",
+  "name": "CmdToggleTargetItem",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Unlock target",
+  "name": "CmdUnlockTargetItem",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Unlock all targets",
+  "name": "CmdUnlockTargetItems",
+  "reviewed": true
+ },
+ {
+  "category": "combat",
+  "key": "",
+  "label": "Warp to",
+  "name": "CmdWarpToItem",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "1",
+  "label": "Activate slot 1",
+  "name": "activate_action_bar_slot_0",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "2",
+  "label": "Activate slot 2",
+  "name": "activate_action_bar_slot_1",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "3",
+  "label": "Activate slot 3",
+  "name": "activate_action_bar_slot_2",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "4",
+  "label": "Activate slot 4",
+  "name": "activate_action_bar_slot_3",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "5",
+  "label": "Activate slot 5",
+  "name": "activate_action_bar_slot_4",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "6",
+  "label": "Activate slot 6",
+  "name": "activate_action_bar_slot_5",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "7",
+  "label": "Activate slot 7",
+  "name": "activate_action_bar_slot_6",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "8",
+  "label": "Activate slot 8",
+  "name": "activate_action_bar_slot_7",
+  "reviewed": false
+ },
+ {
+  "category": "combat",
+  "key": "Z",
+  "label": "Toggle Auto-Fire",
+  "name": "toggle_auto_fire_skill_shot",
+  "reviewed": true
+ },
+ {
+  "category": "general",
+  "key": "MOUSE4",
+  "label": "Back",
+  "name": "CmdBack",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "MOUSE5",
+  "label": "Forward",
+  "name": "CmdForward",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-F9",
+  "label": "Toggle User Interface Visibility",
+  "name": "CmdHideUI",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "",
+  "label": "Log off",
+  "name": "CmdLogOff",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "F",
+  "label": "Primary Action",
+  "name": "CmdPrimaryAction",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "ALT-SHIFT-Q",
+  "label": "Quit Game",
+  "name": "CmdQuitGame",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-ALT-ENTER",
+  "label": "Reset Monitor",
+  "name": "CmdResetMonitor",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "G",
+  "label": "Secondary Action",
+  "name": "CmdSecondaryAction",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-ALT-SHIFT-F12",
+  "label": "Toggle Audio",
+  "name": "CmdToggleAudio",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "",
+  "label": "Main Menu",
+  "name": "CmdToggleMainMenu",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "F7",
+  "label": "Settings",
+  "name": "CmdToggleSystemMenu",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-A",
+  "label": "Select All",
+  "name": "OnCtrlA",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-C",
+  "label": "Copy",
+  "name": "OnCtrlC",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-V",
+  "label": "Paste",
+  "name": "OnCtrlV",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-X",
+  "label": "Cut",
+  "name": "OnCtrlX",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "ESC",
+  "label": "Close modal windows and open config menu",
+  "name": "OnEsc",
+  "reviewed": true
+ },
+ {
+  "category": "general",
+  "key": "ENTER",
+  "label": "Confirm",
+  "name": "OnReturn",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "CTRL-ALT-SHIFT-M",
+  "label": "Open Monitor",
+  "name": "OpenMonitor",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "PRINTSCREEN",
+  "label": "Print screen",
+  "name": "PrintScreen",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "ALT-ENTER",
+  "label": "Toggle Windowed",
+  "name": "WinCmdToggleWindowed",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "",
+  "label": "Next Target",
+  "name": "frontier.hud.next_target",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "",
+  "label": "Previous Target",
+  "name": "frontier.hud.previous_target",
+  "reviewed": false
+ },
+ {
+  "category": "general",
+  "key": "R",
+  "label": "Reset HUD to default",
+  "name": "frontier.hud_edit.reset_positions",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "CTRL",
+  "label": "Brake",
+  "name": "frontier.navigation.brake",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-A",
+  "label": "Strafe Left",
+  "name": "frontier.navigation.decrease_horizontal_strafe",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "",
+  "label": "Decrease Pitch",
+  "name": "frontier.navigation.decrease_pitch",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "Q",
+  "label": "Decelerate",
+  "name": "frontier.navigation.decrease_speed",
+  "reviewed": true
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-S",
+  "label": "Strafe Down",
+  "name": "frontier.navigation.decrease_vertical_strafe",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "",
+  "label": "Decrease Yaw",
+  "name": "frontier.navigation.decrease_yaw",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-D",
+  "label": "Strafe Right",
+  "name": "frontier.navigation.increase_horizontal_strafe",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "",
+  "label": "Increase Pitch",
+  "name": "frontier.navigation.increase_pitch",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "E",
+  "label": "Accelerate",
+  "name": "frontier.navigation.increase_speed",
+  "reviewed": true
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-W",
+  "label": "Strafe Up",
+  "name": "frontier.navigation.increase_vertical_strafe",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "",
+  "label": "Increase Yaw",
+  "name": "frontier.navigation.increase_yaw",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "S",
+  "label": "Pitch Down",
+  "name": "frontier.navigation.pitch_down",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "W",
+  "label": "Pitch Up",
+  "name": "frontier.navigation.pitch_up",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-Q",
+  "label": "Roll Left",
+  "name": "frontier.navigation.roll_left",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "ALT-E",
+  "label": "Roll Right",
+  "name": "frontier.navigation.roll_right",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "A",
+  "label": "Yaw Left",
+  "name": "frontier.navigation.yaw_left",
+  "reviewed": false
+ },
+ {
+  "category": "manual_flight",
+  "key": "D",
+  "label": "Yaw Right",
+  "name": "frontier.navigation.yaw_right",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "1",
+  "label": "Radial Menu: Tile 1",
+  "name": "frontier.radial_menu.tile_1",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "2",
+  "label": "Radial Menu: Tile 2",
+  "name": "frontier.radial_menu.tile_2",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "3",
+  "label": "Radial Menu: Tile 3",
+  "name": "frontier.radial_menu.tile_3",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "4",
+  "label": "Radial Menu: Tile 4",
+  "name": "frontier.radial_menu.tile_4",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "5",
+  "label": "Radial Menu: Tile 5",
+  "name": "frontier.radial_menu.tile_5",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "6",
+  "label": "Radial Menu: Tile 6",
+  "name": "frontier.radial_menu.tile_6",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "7",
+  "label": "Radial Menu: Tile 7",
+  "name": "frontier.radial_menu.tile_7",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "8",
+  "label": "Radial Menu: Tile 8",
+  "name": "frontier.radial_menu.tile_8",
+  "reviewed": false
+ },
+ {
+  "category": "modules",
+  "key": "MOUSE3",
+  "label": "Toggle Radial Menu",
+  "name": "frontier.radial_menu.toggle",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "ALT-F9",
+  "label": "Hide Mouse Cursor",
+  "name": "CmdHideCursor",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "SPACE",
+  "label": "Leap",
+  "name": "CmdLeap",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "",
+  "label": "Radial Menu",
+  "name": "CmdOpenRadialMenu",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "HOME",
+  "label": "Stop Ship",
+  "name": "CmdStopShip",
+  "reviewed": true
+ },
+ {
+  "category": "navigation",
+  "key": "WHEEL UP",
+  "label": "Zoom In",
+  "name": "CmdZoomIn",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "WHEEL DOWN",
+  "label": "Zoom Out",
+  "name": "CmdZoomOut",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "F1",
+  "label": "Activate CAM view",
+  "name": "activate_space_view_mode",
+  "reviewed": true
+ },
+ {
+  "category": "navigation",
+  "key": "F2",
+  "label": "Activate TAC view",
+  "name": "activate_tactical_grid_mode",
+  "reviewed": true
+ },
+ {
+  "category": "navigation",
+  "key": "ALT-F",
+  "label": "Dock Assist: Align",
+  "name": "docking_align",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "N",
+  "label": "Magnet On",
+  "name": "docking_magnet",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "U",
+  "label": "Undock",
+  "name": "docking_undock",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "",
+  "label": "Focus hovered entity",
+  "name": "focus_selected_bracket",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "P",
+  "label": "Toggle build mode",
+  "name": "frontier.build_mode.toggle_build_mode",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "H",
+  "label": "Toggle Headlights",
+  "name": "frontier.headlights.toggle",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "BACKSPACE",
+  "label": "Reset camera",
+  "name": "frontier.hud.camera.reset",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "MOUSE2",
+  "label": "Telescope",
+  "name": "frontier.hud.camera.telescope",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "T",
+  "label": "Toggle Waypoint",
+  "name": "frontier.hud.mark.toggle_waypoint",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "V",
+  "label": "Toggle X-Ray",
+  "name": "frontier.hud.toggle_xray",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "SHIFT-V",
+  "label": "Toggle X-Ray Thermal View",
+  "name": "frontier.hud.toggle_xray_thermal",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "TAB",
+  "label": "Map: Current Location",
+  "name": "frontier.map.focus_current_location",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "C",
+  "label": "Map: Next Filter",
+  "name": "frontier.map.next_filter",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "Z",
+  "label": "Map: Previous Filter",
+  "name": "frontier.map.previous_filter",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "SPACE",
+  "label": "Map: Select System",
+  "name": "frontier.map.select_highlighted_system",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "",
+  "label": "Full Thrust",
+  "name": "frontier.navigation.full_thrust",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "",
+  "label": "Level Out",
+  "name": "frontier.navigation.level_out",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "MOUSE4",
+  "label": "Look Behind",
+  "name": "frontier.navigation.look_behind",
+  "reviewed": false
+ },
+ {
+  "category": "navigation",
+  "key": "C",
+  "label": "Toggle Assisted Flight",
+  "name": "frontier.navigation.toggle_aim_flight",
+  "reviewed": true
+ },
+ {
+  "category": "scanner",
+  "key": "CTRL-WHEEL DOWN",
+  "label": "Decrease Scan Angle",
+  "name": "frontier.hud.scanner.decrease_scan_angle",
+  "reviewed": false
+ },
+ {
+  "category": "scanner",
+  "key": "CTRL-WHEEL UP",
+  "label": "Increase Scan Angle",
+  "name": "frontier.hud.scanner.increase_scan_angle",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Open New Message",
+  "name": "CmdOpenNewMessage",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Set Chat Channel Focus",
+  "name": "CmdSetChatChannelFocus",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Toggle Chat",
+  "name": "CmdToggleChat",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "TAB",
+  "label": "Toggle Keeper Menu",
+  "name": "CmdToggleKeeperMenu",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "[",
+  "label": "Map",
+  "name": "CmdToggleMap",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "M",
+  "label": "Map (fixed key)",
+  "name": "CmdToggleMapFixedKey",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "SPACE",
+  "label": "Assembly Management: Confirm",
+  "name": "CreationManagementConfirm",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "B",
+  "label": "Assembly Management: Pull Apart",
+  "name": "CreationManagementPullApart",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "H",
+  "label": "Assembly Management: Systems",
+  "name": "CreationManagementToggleStats",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "MOUSE4",
+  "label": "Digital Chemistry: Back",
+  "name": "DigitalChemistryBack",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "MOUSE5",
+  "label": "Digital Chemistry: Forward",
+  "name": "DigitalChemistryForward",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "T",
+  "label": "Digital Chemistry: Track",
+  "name": "DigitalChemistryTrack",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Assembly Cargo",
+  "name": "OpenAssemblyCargo",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "F5",
+  "label": "Assembly Management",
+  "name": "OpenAssemblyManagement",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "F8",
+  "label": "Assembly Industry, Printer",
+  "name": "OpenAssemblyPrinter",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "F9",
+  "label": "Assembly Industry, Refinery",
+  "name": "OpenAssemblyRefinery",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Holds & Bays",
+  "name": "OpenCargoHoldOfActiveShip",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Chat Channels",
+  "name": "OpenChannels",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "F4",
+  "label": "Character Management",
+  "name": "OpenCharacterManagement",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "]",
+  "label": "Character",
+  "name": "OpenCharactersheet",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Compare Tool",
+  "name": "OpenCompare",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "F6",
+  "label": "Corporation",
+  "name": "OpenCorporationPanel",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": ";",
+  "label": "Industry",
+  "name": "OpenCreationIndustry",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "'",
+  "label": "Install Modules",
+  "name": "OpenFittingInstallModules",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "J",
+  "label": "Fleet",
+  "name": "OpenFleet",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Open FPS Monitor",
+  "name": "OpenFpsMonitor",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "I",
+  "label": "Inventory",
+  "name": "OpenInventory",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "L",
+  "label": "Log and Messages",
+  "name": "OpenLog",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "K",
+  "label": "Mail",
+  "name": "OpenMail",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "O",
+  "label": "Contacts",
+  "name": "OpenPeopleAndPlaces",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "F12",
+  "label": "Report Bug",
+  "name": "OpenReportBug",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Wallet",
+  "name": "OpenWallet",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "",
+  "label": "Onboard Management",
+  "name": "ToggleFittingManagement",
+  "reviewed": true
+ },
+ {
+  "category": "window",
+  "key": "C",
+  "label": "Compare: Clear Items",
+  "name": "frontier.compare.clear_items",
+  "reviewed": false
+ },
+ {
+  "category": "window",
+  "key": "M",
+  "label": "System View: Universe Map",
+  "name": "frontier.system_view.open_universe_map",
+  "reviewed": false
+ },
+ {
+  "category": "window_management",
+  "key": "",
+  "label": "Close Active Window",
+  "name": "CmdCloseActiveWindow",
+  "reviewed": true
+ },
+ {
+  "category": "window_management",
+  "key": "",
+  "label": "Close All Windows",
+  "name": "CmdCloseAllWindows",
+  "reviewed": true
+ },
+ {
+  "category": "window_management",
+  "key": "",
+  "label": "Minimize Active Window",
+  "name": "CmdMinimizeActiveWindow",
+  "reviewed": false
+ },
+ {
+  "category": "window_management",
+  "key": "",
+  "label": "Toggle collapse all windows",
+  "name": "CmdToggleCollapseAllWindows",
+  "reviewed": false
+ },
+ {
+  "category": "window_management",
+  "key": "",
+  "label": "Minimize/Maximize All Windows",
+  "name": "CmdToggleMinimizeMaximizeAllWindows",
+  "reviewed": false
+ }
+]

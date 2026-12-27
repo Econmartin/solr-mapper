@@ -1,0 +1,82 @@
+{
+ "mapping": {
+  "L:X": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.decrease_horizontal_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.increase_horizontal_strafe"
+   },
+   "level": 0.35
+  },
+  "L:Y": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.increase_vertical_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.decrease_vertical_strafe"
+   },
+   "level": 0.35
+  },
+  "R:Z": {
+   "mode": "throttle"
+  },
+  "L:Rz": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.yaw_left"
+   },
+   "high": {
+    "cmd": "frontier.navigation.yaw_right"
+   },
+   "level": 0.35
+  },
+  "L:B4": {
+   "press": {
+    "cmd": "frontier.navigation.roll_left"
+   }
+  },
+  "L:B5": {
+   "press": {
+    "cmd": "OpenCreationIndustry"
+   }
+  },
+  "L:Z": {
+   "mode": "throttle",
+   "invert": true
+  },
+  "L:Rx": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.decrease_horizontal_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.increase_horizontal_strafe"
+   },
+   "level": 0.35
+  },
+  "L:Ry": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.increase_vertical_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.decrease_vertical_strafe"
+   },
+   "level": 0.35
+  }
+ },
+ "names": {
+  "L:B5": "Industry",
+  "L:Z": "Throttle"
+ },
+ "modules": [
+  "Beacon",
+  "Displacement Shield",
+  "Headlight Controller",
+  "Section Repair Unit (SRU)"
+ ],
+ "scopes": "observe,nav,ship,cargo,ui"
+}
