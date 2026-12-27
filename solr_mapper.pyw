@@ -4,13 +4,12 @@ It reads the sticks, then presses the keys the game already uses. A lever can al
 throttle smoothly through the game's own external-programs link (GHOST PROTOCOL).
 It changes no game files. Keys are only sent while EVE Frontier is the window in front.
 """
-import collections, ctypes, json, os, subprocess, threading, time
+import base64, collections, ctypes, json, os, re, subprocess, threading, time, winsound, zlib
 import tkinter as tk
 from ctypes import wintypes as w
-from tkinter import ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG = os.path.join(HERE, "my_mapping.json")
 KEYS = os.path.join(HERE, "frontier_keys.json")
 GHOST = r"C:\CCP\EVE Frontier\stillness\bin64\ghostprotocol.exe"
 PROGRAM, SCOPES = "SolRMapper", "observe,nav,ship,cargo,ui"
@@ -376,7 +375,10 @@ class Engine:
     """Turns stick movement into held keys. It has no window, so it can be tested by itself."""
 
     def __init__(self, sticks, sender, game, keys, mapping, in_front=game_in_front):
-        self.sticks, self.sender, self.game, self.keys, self.mapping = sticks, sender, game, keys, mapping
+        self.sticks, self.sender, self.game, self.keys = sticks, sender, game, keys
+        self.own = mapping      # the mapping in use
+        self.shared = {}        # swap buttons, which work in every mapping
+        self.on_swap = lambda action: None
         self.in_front = in_front
         self.running = False
         self.held = []          # key names held down now, in the order they were pressed
@@ -390,6 +392,8 @@ class Engine:
         """An action's name without its key."""
         if "key" in action:
             return f"Key {action['key']}"
+        if "swap" in action:
+            return f"Swap to {action['swap']}" if action["swap"] else "Swap to the next mapping"
         if "module" in action:
             return f"{action['module']} on/off"
         if "link" in action:
@@ -397,13 +401,29 @@ class Engine:
         return self.keys.get(action["cmd"], {}).get("label", "An action this game version doesn't have")
 
     def key_for(self, action):
-        if not action or "link" in action or "module" in action:
+        if not action or "link" in action or "module" in action or "swap" in action:
             return ""
         return action["key"] if "key" in action else self.keys.get(action.get("cmd"), {}).get("key", "")
 
+    @property
+    def mapping(self):
+        return {**self.own, **self.shared} if self.shared else self.own
+
+    def swap(self, mapping):
+        """Changes to another mapping, even while running. Held controls must be let go first."""
+        with self.lock:
+            self._hold([])
+            self.own = mapping
+            self.active, self.waiting = set(), set()
+            if self.running:
+                self.game.cancel()
+                self._rest_levers()
+                self.active = set(self._on())
+                self.waiting = set(self.active)
+
     def by_link(self, action):
         """True when an action goes through the game link, not the keyboard."""
-        if not action or "key" in action:
+        if not action or "key" in action or "swap" in action:
             return False
         if "link" in action or "module" in action:
             return True
@@ -469,6 +489,10 @@ class Engine:
             want = []
             for control, slot in sorted(on - self.waiting):
                 action = self.mapping[control].get(slot)
+                if action and "swap" in action:
+                    if (control, slot) in fresh:
+                        self.on_swap(action)
+                    continue
                 if self.by_link(action):
                     if (control, slot) in fresh:
                         self.game.do(action, self.label(action))
@@ -531,6 +555,193 @@ def key_table(rows):
     return {r["name"]: r for r in rows}
 
 
+# ---------------------------------------------------------------- saved mappings
+CONTROL = re.compile(r"[LR]:(B([1-9]|[1-3]\d|4[0-4])|Hat (up|right|down|left)|" + "|".join(AXES) + ")")
+CODE = "SOLR1:"
+MAX_SHARE = 200_000     # far bigger than any real mapping
+
+
+def clean_action(a):
+    """An action from a file or code, kept only if it is one this app can do."""
+    if not isinstance(a, dict):
+        return None
+    key, cmd, link, module = (a.get(k) if isinstance(a.get(k), str) else "" for k in ("key", "cmd", "link", "module"))
+    if key and len(key) < 40 and chord(key):
+        return {"key": key.upper()}
+    if re.fullmatch(r"[\w.]{1,100}", cmd):
+        return {"cmd": cmd}
+    if link in DIRECT:
+        return {"link": link}
+    return {"module": module} if 0 < len(module) < 80 else None
+
+
+def clean_profile(data):
+    """(mapping, names, how many controls were left out). Raises ValueError if it isn't a mapping at all."""
+    if not isinstance(data, dict) or not isinstance(data.get("mapping"), dict):
+        raise ValueError("that isn't a Sol-R mapping")
+    mapping, skipped = {}, 0
+    for control, m in data["mapping"].items():
+        axis = control[2:] in AXES
+        if not CONTROL.fullmatch(control) or not isinstance(m, dict):
+            skipped += 1
+            continue
+        entry = {s: clean_action(m[s]) for s in (("low", "high") if axis else ("press",)) if s in m}
+        bad = [s for s, a in entry.items() if not a]
+        for s in bad:
+            del entry[s]
+        if axis and m.get("mode") in ("two", "throttle"):
+            entry["mode"] = m["mode"]
+            if isinstance(m.get("level"), (int, float)):
+                entry["level"] = min(0.9, max(0.1, float(m["level"])))
+            if isinstance(m.get("invert"), bool):
+                entry["invert"] = m["invert"]
+        elif axis or not entry:
+            skipped += 1
+            continue
+        skipped += bool(bad)
+        mapping[control] = entry
+    names = data.get("names") if isinstance(data.get("names"), dict) else {}
+    names = {c: n[:40] for c, n in names.items() if CONTROL.fullmatch(c) and isinstance(n, str) and n.strip()}
+    return mapping, names, skipped
+
+
+def clean_name(text):
+    """A mapping's name, safe to use as a file name."""
+    text = re.sub(r"[^\w \-&'()+]", "", str(text or "")).strip()[:40].strip()
+    if re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", text, re.I):
+        text += " mapping"
+    return text or "Mapping"
+
+
+class Store:
+    """Your mappings, one file each in the mappings folder, and this PC's settings."""
+
+    def __init__(self, folder=HERE):
+        self.folder, self.dir = folder, os.path.join(folder, "mappings")
+        self.settings = load_json(os.path.join(folder, "settings.json"), {})
+        self.settings.setdefault("swap", {})
+        self.profiles = {}
+        os.makedirs(self.dir, exist_ok=True)
+        for f in os.listdir(self.dir):
+            if f.lower().endswith(".json"):
+                try:
+                    mapping, names, _ = clean_profile(load_json(os.path.join(self.dir, f), None))
+                    self.profiles[f[:-5]] = {"mapping": mapping, "names": names}
+                except ValueError:      # left alone, so nothing is lost
+                    pass
+        if not self.profiles:
+            self._first_run()
+        if self.settings.get("profile") not in self.profiles:
+            self.settings["profile"] = self.order()[0]
+
+    def _first_run(self):
+        """Brings in the single mapping that older versions saved, or starts with the usual layout."""
+        old = os.path.join(self.folder, "my_mapping.json")
+        data = load_json(old, None)
+        name = self.unique("Main")
+        if data:
+            mapping, names, _ = clean_profile(data)
+            self.settings.update({k: data[k] for k in ("modules", "scopes") if k in data})
+        else:
+            mapping, names = default_mapping(), {}
+        self.profiles[name] = {"mapping": mapping, "names": names}
+        self.settings["profile"] = name
+        self.save()
+        if data and load_json(self.path(name), {}).get("mapping") == data["mapping"]:
+            os.remove(old)      # only once the new file holds the same mapping
+
+    def path(self, name):
+        return os.path.join(self.dir, name + ".json")
+
+    def order(self):
+        return sorted(self.profiles, key=str.casefold)
+
+    @property
+    def active(self):
+        return self.settings["profile"]
+
+    @property
+    def mapping(self):
+        return self.profiles[self.active]["mapping"]
+
+    @property
+    def names(self):
+        return self.profiles[self.active]["names"]
+
+    def bundle(self, name=None):
+        name = name or self.active
+        return {"app": "solr-mapper", "name": name, **self.profiles[name]}
+
+    def save(self):
+        save_json(self.path(self.active), self.bundle())
+        save_json(os.path.join(self.folder, "settings.json"), self.settings)
+
+    def unique(self, name, but=None):
+        """The name, with a number added when another mapping has it."""
+        name = base = clean_name(name)
+        taken = {n.casefold() for n in self.profiles if n != but}
+        n = 2
+        while name.casefold() in taken or (os.path.exists(self.path(name)) and name.casefold() != (but or "").casefold()):
+            name, n = f"{base} {n}", n + 1
+        return name
+
+    def add(self, name, mapping, names):
+        name = self.unique(name)
+        self.profiles[name] = json.loads(json.dumps({"mapping": mapping, "names": names}))
+        save_json(self.path(name), self.bundle(name))
+        return name
+
+    def rename(self, new):
+        old, new = self.active, self.unique(new, but=self.active)
+        if new != old:
+            os.replace(self.path(old), self.path(new))
+            self.profiles[new] = self.profiles.pop(old)
+            self.settings["profile"] = new
+            for m in self.settings["swap"].values():
+                if m["press"]["swap"] == old:
+                    m["press"]["swap"] = new
+            self.save()
+        return new
+
+    def delete(self):
+        name, order = self.active, self.order()
+        if len(order) < 2:
+            raise ValueError("this is your only mapping")
+        os.remove(self.path(name))
+        del self.profiles[name]
+        for c in [c for c, m in self.settings["swap"].items() if m["press"]["swap"] == name]:
+            del self.settings["swap"][c]
+        self.settings["profile"] = self.after(name, order)
+        self.save()
+
+    def after(self, name, order=None):
+        order = order or self.order()
+        return order[(order.index(name) + 1) % len(order)]
+
+    def code(self):
+        """The mapping in use as text that can be pasted into a chat."""
+        raw = json.dumps(self.bundle(), separators=(",", ":"), ensure_ascii=False).encode()
+        return CODE + base64.urlsafe_b64encode(zlib.compress(raw, 9)).decode()
+
+    def add_shared(self, text, fallback="Shared"):
+        """Adds a mapping from a share code or a shared file's text. Returns (name, controls left out)."""
+        text = text.strip()
+        try:
+            if text.startswith(CODE):
+                unzip = zlib.decompressobj()
+                raw = unzip.decompress(base64.urlsafe_b64decode("".join(text[len(CODE):].split())), MAX_SHARE)
+                if unzip.unconsumed_tail:
+                    raise ValueError
+                text = raw.decode()
+            if len(text) > MAX_SHARE:
+                raise ValueError
+            data = json.loads(text)
+        except (ValueError, zlib.error, RecursionError):
+            raise ValueError("that isn't a Sol-R mapping, or part of it is missing") from None
+        mapping, names, skipped = clean_profile(data)
+        return self.add(data.get("name") or fallback, mapping, names), skipped
+
+
 # ---------------------------------------------------------------- window
 BG, PANEL, TILE, LINE = "#0b0b0b", "#141311", "#211f1c", "#45413a"
 TEXT, DIM, MAPPED, LIVE, PICK = "#fafae5", "#a8a496", "#70290f", "#ff4700", "#fafae5"
@@ -542,9 +753,12 @@ EXTRA = [("Mouse: left click", {"key": "MOUSE1"}), ("Mouse: right click", {"key"
 
 
 class App:
-    def __init__(self, root, sticks, sender, game, keys, config):
-        self.root, self.sticks, self.game, self.config = root, sticks, game, config
-        self.engine = Engine(sticks, sender, game, keys, config["mapping"])
+    def __init__(self, root, sticks, sender, game, keys, store):
+        self.root, self.sticks, self.game, self.store, self.config = root, sticks, game, store, store.settings
+        self.engine = Engine(sticks, sender, game, keys, store.mapping)
+        self.engine.shared = store.settings["swap"]
+        self.swaps = collections.deque()
+        self.engine.on_swap = self.swaps.append
         self.pick, self.slot, self.capturing, self.messages = "L:X", "low", False, []
         self.last_axes = {s: dict(sticks[s].axes) for s in sticks}
         self.last_buttons = {s: frozenset() for s in sticks}
@@ -572,6 +786,12 @@ class App:
         st.map("Vertical.TScrollbar", background=[("active", LIVE)])
         st.configure("TRadiobutton", indicatorbackground=TILE, indicatorforeground=TILE, upperbordercolor=DIM, lowerbordercolor=DIM)
         st.map("TRadiobutton", background=[("active", PANEL)], indicatorbackground=[("selected", LIVE)], indicatorforeground=[("selected", LIVE)])
+        st.configure("TMenubutton", background=TILE, padding=(12, 6), relief="flat", arrowcolor=TEXT)
+        st.map("TMenubutton", background=[("active", LINE)])
+        st.configure("TCombobox", arrowcolor=TEXT, background=TILE, selectbackground=TILE, selectforeground=TEXT)
+        st.map("TCombobox", fieldbackground=[("readonly", TILE)], background=[("active", LINE)])
+        for what, value in (("background", TILE), ("foreground", TEXT), ("selectBackground", LIVE), ("selectForeground", BG), ("font", (BODY, 11))):
+            self.root.option_add("*TCombobox*Listbox." + what, value)
         self.root.update_idletasks()
         try:  # a dark title bar to match
             top = VP(u32.GetAncestor(VP(self.root.winfo_id()), 2))
@@ -597,6 +817,16 @@ class App:
         head.pack(fill="x", padx=16, pady=(14, 0))
         self.label(head, "SOL-R // MAPPER", font=(MONO, 17)).pack(side="left")
         self.label(head, "EVE FRONTIER", font=(MONO, 9), fg=LIVE).pack(side="left", padx=12, pady=(7, 0))
+        self._menu(head, "Share", (("Copy a share code", self.copy_code), ("Add from a copied code", self.paste_code), None,
+                                   ("Save to a file...", self.save_file), ("Add from a file...", self.open_file)))
+        self._menu(head, "Manage", (("New, empty", self.new_mapping), ("New, copied from this one", lambda: self.new_mapping(copy=True)), None,
+                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping)))
+        self.combo = ttk.Combobox(head, state="readonly", width=24, font=(BODY, 11))
+        self.combo.pack(side="right", padx=(8, 0), ipady=3)
+        self.combo.bind("<<ComboboxSelected>>", lambda e: self.use(self.combo.get()))
+        self.combo.bind("<MouseWheel>", lambda e: "break")      # scrolling past it must not swap mappings
+        self.label(head, "Mapping", fg=DIM).pack(side="right")
+        self.show_mappings()
         tk.Frame(self.root, bg=LINE, height=1).pack(fill="x", padx=16, pady=(8, 0))
         top = tk.Frame(self.root, bg=BG)
         top.pack(fill="x", padx=16, pady=(10, 10))
@@ -618,6 +848,14 @@ class App:
             mid.columnconfigure(col, weight=1, uniform="s")
             self._stick(mid, side).grid(row=0, column=col, sticky="nsew", padx=(0, 6) if col == 0 else (6, 0))
         self._editor()
+
+    def _menu(self, parent, text, items):
+        b = ttk.Menubutton(parent, text=text)
+        m = tk.Menu(b, tearoff=0, bg=TILE, fg=TEXT, activebackground=LIVE, activeforeground=BG, bd=0, font=(BODY, 10))
+        for i in items:
+            m.add_separator() if i is None else m.add_command(label=i[0], command=i[1])
+        b["menu"] = m
+        b.pack(side="right", padx=(8, 0))
 
     def _stick(self, parent, side):
         f = self.panel(parent)
@@ -705,13 +943,105 @@ class App:
         self.root.bind("<KeyPress>", self.key_down, add=True)
         self.fill()
 
+    # ---- your mappings
+    def show_mappings(self):
+        self.combo.config(values=self.store.order())
+        self.combo.set(self.store.active)
+        self.combo.selection_clear()
+
+    def use(self, name):
+        """Makes a mapping the one in use, without stopping if it's running."""
+        self.config["profile"] = name
+        self.engine.swap(self.store.mapping)
+        self.show_mappings()
+        self.fill()
+        self.save()
+        self.root.focus_set()
+
+    def swap_from_stick(self, action):
+        name = action["swap"] or self.store.after(self.store.active)
+        if name in self.store.profiles and name != self.store.active:
+            self.use(name)
+            winsound.MessageBeep(winsound.MB_ICONASTERISK)      # heard over the game, so you know it worked
+
+    def tell(self, text):
+        self.messages.append(text)
+
+    def ask_name(self, title, start=""):
+        return (simpledialog.askstring(title, "Name for this mapping:", initialvalue=start, parent=self.root) or "").strip()
+
+    def new_mapping(self, copy=False):
+        name = self.ask_name("New mapping", f"{self.store.active} copy" if copy else "")
+        if name:
+            self.engine.stop()
+            self.use(self.store.add(name, self.store.mapping if copy else {}, self.store.names if copy else {}))
+            self.tell(f"{self.store.active} is ready to set up.")
+
+    def rename_mapping(self):
+        name = self.ask_name("Rename mapping", self.store.active)
+        if name:
+            self.use(self.store.rename(name))
+
+    def delete_mapping(self):
+        name = self.store.active
+        if len(self.store.profiles) < 2:
+            self.engine.stop()
+            self.tell("This is your only mapping, so it can't be deleted.")
+        elif messagebox.askyesno("Delete mapping", f"Delete {name}? This can't be undone.", icon="warning", default="no", parent=self.root):
+            self.engine.stop()
+            self.store.delete()
+            self.use(self.store.active)
+            self.tell(f"Deleted {name}.")
+
+    def copy_code(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.store.code())
+        self.engine.stop()
+        self.tell(f"Copied {self.store.active} as a code. Paste it anywhere.")
+
+    def paste_code(self):
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            text = ""
+        self.add_shared(text)
+
+    def save_file(self):
+        path = filedialog.asksaveasfilename(parent=self.root, title="Save mapping to share", initialfile=self.store.active + ".json",
+                                            defaultextension=".json", filetypes=[("Sol-R mapping", "*.json")])
+        if path:
+            save_json(path, self.store.bundle())
+            self.engine.stop()
+            self.tell(f"Saved {os.path.basename(path)}.")
+
+    def open_file(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Add a shared mapping", filetypes=[("Sol-R mapping", "*.json"), ("All files", "*.*")])
+        if path:
+            try:
+                with open(path, encoding="utf-8-sig") as f:
+                    text = f.read(MAX_SHARE + 1)
+            except (OSError, ValueError):
+                text = ""
+            self.add_shared(text, os.path.splitext(os.path.basename(path))[0])
+
+    def add_shared(self, text, fallback="Shared"):
+        """Adds someone's mapping and stops, so it can be looked over before it presses anything."""
+        self.engine.stop()
+        try:
+            name, skipped = self.store.add_shared(text, fallback)
+        except ValueError as e:
+            self.tell(f"Nothing added: {e}.")
+            return
+        self.use(name)
+        self.tell(f"Added {name}. Look it over, then Start." + (f" Left out {skipped} it can't use." if skipped else ""))
+
     # ---- what the mapping says
     @property
     def mapping(self):
-        return self.config["mapping"]
+        return self.engine.mapping
 
     def control_name(self, control):
-        name = self.config["names"].get(control)
+        name = self.store.names.get(control)
         c = control[2:]
         base = f"Button {c[1:]}" if c[0] == "B" else c if c.startswith("Hat") else f"{c} axis"
         return f"{name} ({base})" if name else base
@@ -722,13 +1052,15 @@ class App:
         if "key" in action:
             return f"key {action['key']}"
         name = self.engine.label(action)
+        if "swap" in action:
+            return f"{name} (this button does it in every mapping)"
         if self.engine.by_link(action):
             return f"{name} (through the game link)"
         return f"{name} ({self.engine.key_for(action) or 'no key set in the game'})"
 
     def advice(self, action):
         """What the player must do before an action can work, if anything."""
-        if not action or "key" in action:
+        if not action or "key" in action or "swap" in action:
             return ""
         if not self.engine.by_link(action):
             return "" if self.engine.key_for(action) else "\nGive it a key in the game's shortcut settings, then click Refresh from game."
@@ -752,6 +1084,7 @@ class App:
     def select(self, control):
         self.pick = control
         self.capturing = False
+        self.messages.clear()
         self.show()
 
     def is_axis(self):
@@ -760,8 +1093,8 @@ class App:
     def show(self):
         m = self.mapping.get(self.pick, {})
         self.title.config(text=f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
-        if self.name_var.get() != self.config["names"].get(self.pick, ""):
-            self.name_var.set(self.config["names"].get(self.pick, ""))
+        if self.name_var.get() != self.store.names.get(self.pick, ""):
+            self.name_var.set(self.store.names.get(self.pick, ""))
         for f in (self.axis_box, self.two_box, self.thr_box):
             f.pack_forget()
         if self.is_axis():
@@ -787,15 +1120,15 @@ class App:
                               "Giving those actions a single key in the game's shortcut settings avoids that." if mods and plain else "")
 
     def save(self):
-        save_json(CONFIG, self.config)
+        self.store.save()
         self.show()
 
     def rename(self):
         v = self.name_var.get().strip()
         if v:
-            self.config["names"][self.pick] = v
+            self.store.names[self.pick] = v
         else:
-            self.config["names"].pop(self.pick, None)
+            self.store.names.pop(self.pick, None)
         self.save()
 
     def change(self, fn):
@@ -809,16 +1142,16 @@ class App:
 
     def set_mode(self):
         def go():
-            old = self.mapping.pop(self.pick, {})
+            old = self.engine.own.pop(self.pick, {})
             if self.mode.get() != "none":
-                self.mapping[self.pick] = {**old, "mode": self.mode.get()}
+                self.engine.own[self.pick] = {**old, "mode": self.mode.get()}
         self.change(go)
 
     def set_level(self, v):
         m = self.mapping.get(self.pick)
         if m and m.get("mode") == "two" and abs(m.get("level", 0.35) * 100 - float(v)) > 0.5:
             m["level"] = float(v) / 100
-            save_json(CONFIG, self.config)
+            self.store.save()
 
     def set_zero(self):
         at = self.sticks[self.pick[0]].axes[self.pick[2:]]
@@ -828,8 +1161,16 @@ class App:
             self.change(lambda: self.mapping[self.pick].update(invert=at > 0.5))
 
     def assign(self, action):
-        if not self.is_axis():
-            self.change(lambda: self.mapping.__setitem__(self.pick, {"press": action}))
+        if "swap" in action:
+            if self.is_axis():
+                self.now.config(text="Choose a button or hat direction for swapping mappings.")
+            else:
+                self.change(lambda: self.config["swap"].__setitem__(self.pick, {"press": action}))
+        elif not self.is_axis():
+            def go():
+                self.config["swap"].pop(self.pick, None)
+                self.engine.own[self.pick] = {"press": action}
+            self.change(go)
         elif self.mapping.get(self.pick, {}).get("mode") == "two":
             self.change(lambda: self.mapping[self.pick].update({self.slot_var.get(): action}))
         else:
@@ -841,7 +1182,8 @@ class App:
             if self.is_axis() and m.get("mode") == "two":
                 m.pop(self.slot_var.get(), None)
             else:
-                self.mapping.pop(self.pick, None)
+                if not self.config["swap"].pop(self.pick, None):
+                    self.engine.own.pop(self.pick, None)
         self.change(go)
 
     def fill(self):
@@ -858,6 +1200,9 @@ class App:
         order = list(CATEGORY.values())
         rows.sort(key=lambda r: (order.index(r[0].split(":")[0]) if r[0].split(":")[0] in order else 99, r[0]))
         extra = [(f"My ship: {n} on/off", {"module": n}) for n in self.config.get("modules", [])]
+        if len(self.store.profiles) > 1:
+            extra.append(("Swap: to the next mapping", {"swap": ""}))
+            extra += [(f"Swap: to {n}", {"swap": n}) for n in self.store.order()]
         extra += [(f"Direct: {v[0]}", {"link": k}) for k, v in DIRECT.items()]
         self.rows = [r for r in extra + rows + EXTRA + sorted(later, key=lambda r: r[0]) if all(x in r[0].lower() for x in words)]
         self.list.delete(0, "end")
@@ -966,13 +1311,15 @@ class App:
                 self.config["scopes"] = SCOPES
             self.fill()
             self.save()
+        while self.swaps:
+            self.swap_from_stick(self.swaps.popleft())
         run = self.engine.running
         front = run and self.engine.in_front()
         self.go.config(text="Stop" if run else "Start", style="Stop.TButton" if run else "Go.TButton")
         held = " + ".join(self.engine.held)
         self.state.config(text=self.messages[-1] if self.messages and not run else
                           "Stopped. Move or press something on a stick to set it up." if not run else
-                          "Paused: click into EVE Frontier" if not front else f"Running{': holding ' + held if held else ''}")
+                          "Paused: click into EVE Frontier" if not front else f"Running {self.store.active}{': holding ' + held if held else ''}")
         self.link_text.config(text=self.game.status[:70])
         self.link.config(text="Connect to game" if not self.game.connected else "Refresh from game" if self.config.get("scopes") == SCOPES else "Allow extras")
         if not self.game.status.startswith("Click Allow"):
@@ -1050,9 +1397,8 @@ def main():
     if u32.FindWindowW(None, TITLE):    # two copies would press everything twice
         u32.MessageBoxW(None, "Sol-R Mapper is already open. Close that window first, then start it again.", TITLE, 0x40)
         return
-    config = load_json(CONFIG, None) or {"mapping": default_mapping(), "names": {}}
     root = tk.Tk()
-    app = App(root, {s: Stick(s) for s in "LR"}, Sender(), Game(), key_table(load_json(KEYS, [])), config)
+    app = App(root, {s: Stick(s) for s in "LR"}, Sender(), Game(), key_table(load_json(KEYS, [])), Store())
     app.connect(ask=False)
     root.mainloop()
 
