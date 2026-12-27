@@ -1461,7 +1461,7 @@ class App:
             self.name_var.set(self.store.names.get(self.pick, ""))
         for f in (self.axis_box, self.two_box, self.thr_box, self.look_box, *self.modes.values()):
             f.pack_forget()
-        if self.is_axis():
+        if self.is_axis() and not self.finding:
             mode = m.get("mode", "none")
             self.mode.set(mode)
             for v in ("none", "two", "throttle" if self.pick[2:] in LEVERS else "mouse"):
