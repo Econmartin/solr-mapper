@@ -112,3 +112,7 @@ Everything else, such as mappings, sharing and the game link, works the same for
 | `settings.json` | Your PC's own settings, made on first use and kept out of Git |
 | `frontier_keys.json` | The game's shortcuts, updated by **Refresh from game** |
 | `tests/` | Checks with pretend sticks. They press no keys and don't contact the game: `python tests/test_mapper.py` |
+
+## License
+
+[MIT](LICENSE). Use it, change it and share your own version.
