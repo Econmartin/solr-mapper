@@ -43,15 +43,11 @@ SPOTS = {
     "dial_a": ("B9", "Dial turn"), "dial_b": ("B10", "Dial turn"), "dial_press": ("B11", "Dial press"),
     "select1": ("B20", "Selector position 1"), "select2": ("B21", "Selector position 2"), "select3": ("B22", "Selector position 3"), "select4": ("B23", "Selector position 4"),
     "hat_up": ("Hat up", "Left hat up"), "hat_right": ("Hat right", "Left hat right"), "hat_down": ("Hat down", "Left hat down"),
-    "hat_left": ("Hat left", "Left hat left"), "hat_press": ("B30", "Left hat press"), "thumb": (None, "Thumbstick press"), "orange_left": ("B35", "Left orange button"), "orange_right": ("B39", "Right orange button"),
+    "hat_left": ("Hat left", "Left hat left"), "hat_press": ("B30", "Left hat press"), "orange_left": ("B35", "Left orange button"), "orange_right": ("B39", "Right orange button"),
     "scroll_up": ("B37", "Scroll wheel up"), "scroll_press": ("B36", "Scroll wheel press"), "scroll_down": ("B38", "Scroll wheel down"),
     "rhat_press": ("B40", "Right hat press"), "rhat_up": ("B42", "Right hat up"), "rhat_right": ("B43", "Right hat right"),
     "rhat_down": ("B44", "Right hat down"), "rhat_left": ("B41", "Right hat left"),
-    "trigger": (None, "Trigger"), "lever_left": (None, "Front lever left"), "lever_right": (None, "Front lever right"), "pinky": (None, "Pinky button"),
 }
-# The parts the guided setup asks for, because no number is printed next to them.
-TEACH = ("trigger", "lever_left", "lever_right", "pinky", "thumb", "hat_up", "hat_right", "hat_down", "hat_left", "hat_press",
-         "rhat_up", "rhat_right", "rhat_down", "rhat_left", "rhat_press")
 LEVERS = ("Z", "Slider", "Dial")    # these stay where you put them; the others spring back to the middle
 UPRIGHT = ("Y", "Ry")               # these look up and down; the others look left and right
 SELECTOR = {"select1", "select2", "select3", "select4"}     # one of these is always on
@@ -685,7 +681,7 @@ class Store:
         self.folder, self.dir = folder, os.path.join(folder, "mappings")
         self.settings = load_json(os.path.join(folder, "settings.json"), {})
         self.settings.setdefault("swap", {})
-        self.settings.setdefault("spots", {})   # buttons the player placed on the picture
+        self.settings.pop("spots", None)    # left by an older version
         self.profiles = {}
         os.makedirs(self.dir, exist_ok=True)
         for f in os.listdir(self.dir):
@@ -876,8 +872,7 @@ class Picture:
         self.pad(206, 62, 40, "hat_up", "hat_right", "hat_down", "hat_left")
         self.oval("hat_press", 206, 62, 15)
         self.pad(300, 58, 42, ("Ry", "low"), ("Rx", "high"), ("Ry", "high"), ("Rx", "low"))
-        self.oval("thumb", 300, 58, 17)
-        self.knob = self.parts[-1]
+        self.knob = c.create_oval(0, 0, 1, 1, fill=TILE, outline=LINE, width=2, state="disabled")
         self.pad(394, 62, 40, "rhat_up", "rhat_right", "rhat_down", "rhat_left")
         self.oval("rhat_press", 394, 62, 15)
         self.oval("orange_left", 240, 130, 17, "35")
@@ -885,12 +880,13 @@ class Picture:
         self.box("scroll_up", 282, 106, 318, 126, "\u25b2")
         self.box("scroll_press", 282, 128, 318, 148, "36", 8)
         self.box("scroll_down", 282, 150, 318, 170, "\u25bc")
-        # the front of the grip, which the picture can't show
-        self.text(70, 16, "FRONT OF THE GRIP", 8)
-        self.box("lever_left", 12, 28, 68, 54, "\u25c0 Lever", 8)
-        self.box("lever_right", 72, 28, 128, 54, "Lever \u25b6", 8)
-        self.box("trigger", 12, 60, 128, 98, "Trigger")
-        self.box("pinky", 12, 104, 128, 130, "Pinky button", 8)
+        # buttons with no number printed on the stick, such as the trigger
+        self.text(70, 16, "OTHER BUTTONS", 8)
+        placed = {k for k, _ in SPOTS.values()}
+        others = [f"B{n}" for n in range(1, NBUTTONS + 1) if f"B{n}" not in placed]
+        for i, what in enumerate(others):
+            x, y = 12 + i % 4 * 30, 28 + i // 4 * 35
+            self.box(what, x, y, x + 27, y + 31, what[1:], 8)
         # the whole stick
         self.text(528, 16, "TILT THE STICK", 8)
         self.pad(528, 82, 56, ("Y", "low"), ("X", "high"), ("Y", "high"), ("X", "low"))
@@ -916,31 +912,22 @@ class Picture:
         self.lists = [self.text(x, 188, "", 7, anchor="nw", fill=DIM, justify="left") for x in (12, 350)]
         self.info = self.text(300, 514, "", 10, fill=TEXT, width=580 * self.s)
         # anything the picture has no place for
-        chips = [k for k in [f"B{n}" for n in range(1, NBUTTONS + 1)] + ["Hat " + d for d in HATS] if k not in self.app.spots.values()]
-        chips += [(a, None) for a in ("Slider", "Dial") if a in self.app.moved or f"{self.side}:{a}" in self.app.mapping]
-        if chips:
-            self.text(8, 544, "Not placed:", 8, anchor="w")
-        for i, what in enumerate(chips[:14]):
-            self.box(what, 96 + i * 36, 532, 128 + i * 36, 556, (what[1:] if what[0] == "B" else what[4:]) if isinstance(what, str) else what[0], 7)
+        for i, a in enumerate(a for a in ("Slider", "Dial") if a in self.app.moved or f"{self.side}:{a}" in self.app.mapping):
+            self.box((a, None), 8 + i * 60, 532, 62 + i * 60, 556, a, 8)
         self.update()
 
     # what each part means
     def control(self, what):
-        """(control, end) for a part; the control is None for a button nobody has placed yet."""
+        """(control, end) for a part."""
         if isinstance(what, tuple):
             return f"{self.side}:{what[0]}", what[1]
-        if what in SPOTS:
-            key = self.app.spots.get(what)
-            return (f"{self.side}:{key}" if key else None), None
-        return f"{self.side}:{what}", None
+        return f"{self.side}:{SPOTS[what][0] if what in SPOTS else what}", None
 
     def pressed(self, what):
         s = self.app.sticks[self.side]
         if isinstance(what, tuple):
             return what[1] is not None and s.connected and (s.axes[what[0]] < 0.33 if what[1] == "low" else s.axes[what[0]] > 0.67)
-        what = self.app.spots.get(what) if what in SPOTS else what
-        if not what:
-            return False
+        what = SPOTS[what][0] if what in SPOTS else what
         return what[4:] in s.hat_directions() if what.startswith("Hat") else int(what[1:]) in s.buttons
 
     def is_set(self, control, end):
@@ -954,9 +941,9 @@ class Picture:
         for p in self.parts:
             control, end = self.control(p["what"])
             on = self.pressed(p["what"])
-            picked = control == app.pick and end in (None, app.slot_var.get()) or (control is None and app.finding == p["what"])
+            picked = control == app.pick and end in (None, app.slot_var.get())
             fill = LIVE if on else MAPPED if self.is_set(control, end) else TILE
-            look = (fill, BG if on else TEXT, PICK if picked else LIVE if p is self.over else LINE, control is None)
+            look = (fill, BG if on else TEXT, PICK if picked else LIVE if p is self.over else LINE)
             if on and p["what"] not in SELECTOR:
                 live = p
             if p["look"] != look:
@@ -968,14 +955,10 @@ class Picture:
                         c.tag_raise(p["label"])
                 if p["label"]:
                     c.itemconfig(p["label"], fill=look[1])
-                if p["what"] in ("thumb", "hat_press", "rhat_press"):
-                    c.itemconfig(p["label"], text="?" if control is None else "")
         a = app.sticks[self.side].axes
         x, y = 300 + (a["Rx"] - 0.5) * 34, 58 + (a["Ry"] - 0.5) * 34
-        c.coords(self.knob["shape"], *self.at(x - 17, y - 17, x + 17, y + 17))
-        c.coords(self.knob["label"], *self.at(x, y))
-        for i in (self.knob["shape"], self.knob["label"]):
-            c.tag_raise(i)
+        c.coords(self.knob, *self.at(x - 17, y - 17, x + 17, y + 17))
+        c.tag_raise(self.knob)
         x, y = 528 + (a["X"] - 0.5) * 76, 82 + (a["Y"] - 0.5) * 76
         c.coords(self.dot, *self.at(x - 7, y - 7, x + 7, y + 7))
         c.tag_raise(self.dot)
@@ -1009,7 +992,7 @@ class Picture:
         rest = [c for c in app.mapping if c[0] == self.side and c[2:] not in AXES]
         for control in sorted(rest, key=lambda c: (c[2] == "B", int(c[3:]) if c[2] == "B" else 0)):
             spot = app.spot_of(control)
-            name = SPOTS[spot][1] if spot and not spot.startswith("panel") else app.control_name(control).split(": ")[-1].replace("Left panel button", "Button").replace("Right panel button", "Button")
+            name = SPOTS[spot][1] if spot and not spot.startswith("panel") else (not spot and app.store.names.get(control)) or app.control_name(control).split(": ")[-1].replace("Left panel button", "Button").replace("Right panel button", "Button")
             lines.append(f"{name}: {short(app.mapping[control].get('press'))}" if app.mapping[control].get("press") else name)
         if len(lines) > 16:
             lines[15:] = [f"and {len(lines) - 15} more"]
@@ -1018,8 +1001,6 @@ class Picture:
 
     def describe(self, what):
         control, end = self.control(what)
-        if control is None:
-            return f"{SPOTS[what][1]}: click here, then press it on the stick"
         m = self.app.mapping.get(control, {})
         if end:
             name, does = AXIS_NAMES[what[0]][1 if end == "low" else 2], m.get(end) if m.get("mode") == "two" else None
@@ -1040,10 +1021,7 @@ class Picture:
         p = self.under()
         if p:
             control, end = self.control(p["what"])
-            if control is None:
-                self.app.find_spot(p["what"], self.side)
-            else:
-                self.app.select(control, end)
+            self.app.select(control, end)
 
 
 class App:
@@ -1054,11 +1032,7 @@ class App:
         self.swaps = collections.deque()
         self.engine.on_swap = self.swaps.append
         self.pick, self.capturing, self.messages = "L:X", False, []
-        self.lesson = []        # parts the guided setup still has to ask for
-        self.steps = []         # what the guided setup has done, so Back can undo it: (part, what was pressed, the picture before)
-        self.held_from = None   # the press just used, ignored until it is let go: (stick, key)
-        self.note = ""          # why the last press wasn't used
-        self.finding = None     # the part of the picture waiting for its button to be pressed
+
         self.moved = set()      # spare axes that turned out to do something
         self.pushed = {s: {} for s in sticks}
         self.last_axes = {s: dict(sticks[s].axes) for s in sticks}
@@ -1125,8 +1099,7 @@ class App:
         self._menu(head, "Share", (("Copy a share code", self.copy_code), ("Add from a copied code", self.paste_code), None,
                                    ("Save to a file...", self.save_file), ("Add from a file...", self.open_file)))
         self._menu(head, "Manage", (("New, empty", self.new_mapping), ("New, copied from this one", lambda: self.new_mapping(copy=True)), None,
-                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping), None,
-                                    ("Teach the picture my buttons", self.teach), ("Reset the picture", self.reset_picture)))
+                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping)))
         self.combo = ttk.Combobox(head, state="readonly", width=24, font=(BODY, 11))
         self.combo.pack(side="right", padx=(8, 0), ipady=3)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.use(self.combo.get()))
@@ -1174,76 +1147,9 @@ class App:
         self.pictures[side].c.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         return f
 
-    @property
-    def spots(self):
-        """What the stick sends for each part of the picture, such as B35 or Hat up."""
-        mine = self.config["spots"]
-        return {s: mine.get(s, d[0]) for s, d in SPOTS.items()}
-
     def redraw(self):
         for p in self.pictures.values():
             p.draw()
-
-    def teach(self):
-        """Asks for each part without a printed number, one after another."""
-        self.lesson, self.steps, self.note = list(TEACH), [], ""
-        self.find_spot(self.lesson.pop(0), keep=True)
-
-    def skip_part(self):
-        self.steps.append((self.finding, None, dict(self.config["spots"])))
-        self.next_lesson()
-
-    def back(self):
-        """Undoes the last part and asks for it again."""
-        if self.steps and self.finding:
-            spot, _, before = self.steps.pop()
-            self.config["spots"] = before
-            self.store.save()
-            self.lesson.insert(0, self.finding)
-            self.note = ""
-            self.find_spot(spot, keep=True)
-            self.redraw()
-
-    def reset_picture(self):
-        """Forgets everything taught. Mappings aren't touched."""
-        self.config["spots"] = {}
-        self.store.save()
-        self.select(self.pick)
-        self.redraw()
-        self.tell("The picture is back to how it started. Your mappings haven't changed.")
-
-    def next_lesson(self):
-        if self.lesson:
-            self.find_spot(self.lesson.pop(0), keep=True)
-        else:
-            self.finding = None
-            self.show()
-            self.tell("All done. The picture now matches your sticks.")
-
-    def stop_finding(self):
-        """Leaves the guided setup. Parts already pressed stay as they are."""
-        if self.finding:
-            self.select(self.pick)
-            self.tell("Stopped. The parts you pressed are saved.")
-
-    def find_spot(self, spot, side=None, keep=False):
-        """Waits for the player to press the real button for a part of the picture."""
-        self.engine.stop()
-        self.capturing, self.finding = False, spot
-        if not keep:
-            self.lesson, self.steps, self.note = [], [], ""
-        self.messages.clear()
-        self.show()
-
-    def place(self, spot, key):
-        """Links a part of the picture to what the stick sends. Whatever had that gets this part's old one."""
-        spots = self.spots
-        old, other = spots[spot], next((s for s, k in spots.items() if k == key and s != spot), None)
-        self.config["spots"][spot] = key
-        if other:
-            self.config["spots"][other] = old
-        self.finding = None
-        self.redraw()
 
     def _editor(self):
         e = self.edit
@@ -1291,13 +1197,10 @@ class App:
         self.now.pack(fill="x", pady=(6, 6))
         bt = tk.Frame(left, bg=PANEL)
         bt.pack(fill="x")
-        self.back_button = ttk.Button(bt, text="Back", command=self.back)
         self.cap = ttk.Button(bt, text="Use a key I press", command=self.capture)
         self.cap.pack(side="left")
-        self.clear_button = ttk.Button(bt, text="Clear", command=self.clear)
-        self.skip = ttk.Button(bt, text="Skip this one", command=self.skip_part)
-        self.quit_find = ttk.Button(bt, text="Stop (Esc)", command=self.stop_finding)
-        self.fix = ttk.Button(bt, text="Picture wrong?", command=lambda: self.find_spot(self.spot_of(self.pick)))
+        ttk.Button(bt, text="Clear", command=self.clear).pack(side="left", padx=8)
+
         self.warn = self.label(left, "", fg=DIM, justify="left", wraplength=470)
         self.warn.pack(fill="x", pady=(8, 0))
 
@@ -1318,7 +1221,6 @@ class App:
         sb.pack(side="right", fill="y")
         self.list.bind("<<ListboxSelect>>", self.choose)
         self.root.bind("<KeyPress>", self.key_down, add=True)
-        self.root.bind("<Escape>", lambda ev: self.stop_finding(), add=True)
         self.fill()
 
     # ---- your mappings
@@ -1429,8 +1331,8 @@ class App:
         return f"{name}: {base}" if name else base
 
     def spot_of(self, control):
-        """The part of the picture a button control is, if it has been placed."""
-        return next((s for s, k in self.spots.items() if control[2:] == k), None)
+        """The part of the picture a button control is, if its number is known."""
+        return next((s for s, (k, _) in SPOTS.items() if control[2:] == k), None)
 
     def action_name(self, action):
         if not action:
@@ -1473,7 +1375,7 @@ class App:
         self.pick = control
         if end:
             self.slot_var.set(end)
-        self.capturing, self.finding, self.lesson = False, None, []
+        self.capturing = False
         self.messages.clear()
         self.show()
 
@@ -1485,26 +1387,12 @@ class App:
 
     def show(self):
         m = self.mapping.get(self.pick, {})
-        self.title.config(text=f"Press: {SPOTS[self.finding][1]}" if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
-        self.fix.pack_forget()
-        for b in (self.cap, self.clear_button, self.back_button, self.skip, self.quit_find):
-            b.pack_forget()
-        if not self.finding:    # these would change whatever was picked before
-            self.cap.pack(side="left")
-            self.clear_button.pack(side="left", padx=8)
-        elif self.steps:
-            self.back_button.pack(side="left", padx=(0, 8))
-        if self.finding and (self.lesson or self.finding == TEACH[-1]):
-            self.skip.pack(side="left", padx=(0, 8))
-        if self.finding:
-            self.quit_find.pack(side="left")
-        if self.spot_of(self.pick) and not self.finding:
-            self.fix.pack(side="left")
+        self.title.config(text=f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
         if self.name_var.get() != self.store.names.get(self.pick, ""):
             self.name_var.set(self.store.names.get(self.pick, ""))
         for f in (self.axis_box, self.two_box, self.thr_box, self.look_box, *self.modes.values()):
             f.pack_forget()
-        if self.is_axis() and not self.finding:
+        if self.is_axis():
             mode = m.get("mode", "none")
             self.mode.set(mode)
             for v in ("none", "two", "throttle" if self.pick[2:] in LEVERS else "mouse"):
@@ -1528,9 +1416,7 @@ class App:
                     "throttle": "The lever sets your speed through the game link. It waits until you move it."}[mode]
         else:
             text = f"Does: {self.action_name(m.get('press'))}" + self.advice(m.get("press"))
-        self.now.config(text="Press the key you want now..." if self.capturing else
-                        (self.note or "Press this on either stick now, and the picture will remember it.")
-                        + (f" {len(self.lesson)} more after this." if self.lesson else "") if self.finding else text)
+        self.now.config(text="Press the key you want now..." if self.capturing else text)
         keys = [chord(self.engine.key_for(a)) for x in self.mapping.values() for a in (x.get("low"), x.get("high"), x.get("press")) if a]
         mods, plain = {k for c in keys for k in c[:-1]}, any(len(c) == 1 and c[0] not in MODS for c in keys)
         self.warn.config(text=f"Some of your actions hold {' and '.join(sorted(mods))}, which changes what your other keys do while it's held. "
@@ -1541,8 +1427,6 @@ class App:
         self.show()
 
     def rename(self):
-        if self.finding:
-            return
         v = self.name_var.get().strip()
         if v:
             self.store.names[self.pick] = v
@@ -1596,9 +1480,6 @@ class App:
             self.change(lambda: self.mapping[self.pick].update(invert=at > 0.5))
 
     def assign(self, action):
-        if self.finding:
-            self.now.config(text="Click Stop first, then choose what this does.")
-            return
         if "swap" in action:
             if self.is_axis():
                 self.now.config(text="Choose a button or hat direction for swapping mappings.")
@@ -1785,31 +1666,6 @@ class App:
         if side not in getattr(self, "settled", set()):
             self.settled = getattr(self, "settled", set()) | {side}
             self.last_axes[side] = dict(s.axes)
-            return
-        if self.held_from and self.held_from[0] == side and self.held_from[1] not in now:
-            self.held_from = None
-        if self.finding and self.held_from:
-            return      # one squeeze can press several buttons, as a two-stage trigger does
-        if self.finding:
-            keys = sorted((n if isinstance(n, str) else f"B{n}") for n in new)
-            keys = [k for k in keys if k[0] == "B"] or (keys if len(keys) == 1 else [])     # not between two hat directions
-            if keys:
-                spot = self.finding
-                self.held_from = (side, int(keys[0][1:]) if keys[0][0] == "B" else keys[0])
-                used = next((s for s, k, _ in self.steps if k == keys[0]), None)
-                if used:
-                    self.note = f"That was the {SPOTS[used][1].lower()}, which is already done. Press the one named above, or click Skip or Back."
-                    self.show()
-                    return
-                self.steps.append((spot, keys[0], dict(self.config["spots"])))
-                self.note = ""
-                self.place(spot, keys[0])
-                self.store.save()
-                if self.lesson or spot == TEACH[-1] and self.skip.winfo_manager():
-                    self.next_lesson()
-                else:
-                    self.select(f"{side}:{keys[0]}")
-                    self.tell(f"Got it: {SPOTS[spot][1]}.")
             return
         if new:
             n = next(iter(new))

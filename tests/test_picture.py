@@ -66,7 +66,7 @@ for p in list(pic.parts):
     pic.under = lambda p=p: p
     pic.click()
     control, end = pic.control(p["what"])
-    if (a.finding != p["what"]) if control is None else (a.pick != control or end not in (None, a.slot_var.get())):
+    if a.pick != control or end not in (None, a.slot_var.get()):
         wrong.append(p["what"])
 ck("clicking a part selects it", wrong, [])
 
@@ -81,15 +81,17 @@ ck("a button is named", a.title["text"], "Left stick: Left orange button (35)")
 ck("and lights up", next(p["look"][0] for p in pic.parts if p["what"] == "orange_left"), m.LIVE)
 L.buttons = frozenset(); spin()
 
-a.find_spot("thumb"); L.axes["Y"] = 0.0; spin()
-ck("moving the stick doesn't place a button", a.finding, "thumb")
-L.axes["Y"] = 0.5; L.buttons = frozenset({28}); spin()
-ck("pressing one does", (a.spots["thumb"], a.finding, a.pick), ("B28", None, "L:B28"))
+L.buttons = frozenset({20, 31}); spin()
+L.buttons = frozenset({20, 31, 32}); spin()
+ck("pressing an unnumbered button just selects it", a.title["text"], "Left stick: Button 32")
+ck("and lights it up", next(p["look"][0] for p in pic.parts if p["what"] == "B32"), m.LIVE)
+a.assign({"key": "Q"})
+a.name_var.set("Trigger"); a.rename(); spin()
+ck("it can be set and named", (a.store.mapping["L:B32"], a.title["text"]), ({"press": {"key": "Q"}}, "Left stick: Trigger: Button 32"))
+ck("the list beside the grip uses that name", any("Trigger: Key Q" in pic.c.itemcget(i, "text") for i in pic.lists))
 L.buttons = frozenset(); spin()
-a.find_spot("orange_left"); L.buttons = frozenset({39}); spin()
-ck("fixing a wrong one swaps the two", (a.spots["orange_left"], a.spots["orange_right"]), ("B39", "B35"))
-ck("it is remembered", m.Store(tmp).settings["spots"], {"thumb": "B28", "orange_left": "B39", "orange_right": "B35"})
-L.buttons = frozenset(); spin()
+m.save_json(os.path.join(tmp, "settings.json"), {**a.store.settings, "spots": {"trigger": "B1"}})
+ck("an old taught picture is forgotten", "spots" in m.Store(tmp).settings, False)
 
 a.select("R:X", "high")
 a.assign({"key": "Q"})
@@ -103,56 +105,6 @@ a.assign({"key": "Q"})
 ck("a throttle isn't replaced by accident", a.store.mapping["L:Z"]["mode"], "throttle")
 L.axes["Dial"] = 0.0; spin()
 ck("a spare axis shows up when it moves", any(p["what"] == ("Dial", None) for p in pic.parts))
-
-# teaching the picture, one part after another
-a.teach(); spin()
-ck("it asks for the first part", (a.finding, a.title["text"]), (m.TEACH[0], "Press: Trigger"))
-free = [n for n in range(1, 45) if n not in (28, 35, 39)]
-for i, spot in enumerate(m.TEACH[:-1]):
-    asked = a.finding
-    L.buttons = frozenset({free[i]}); spin(0.06)
-    if (asked, a.spots[spot]) != (spot, f"B{free[i]}"):
-        errors.append(f"teach {spot}: asked {asked}, got {a.spots[spot]}")
-    L.buttons = frozenset(); spin(0.06)
-ck("then the last", a.finding, m.TEACH[-1])
-a.next_lesson(); spin()
-ck("skipping the last one ends it", (a.finding, a.lesson), (None, []))
-ck("nothing ends up on two parts", len([k for k in a.spots.values() if k]), len({k for k in a.spots.values() if k}))
-kept = dict(a.config["spots"])
-a.teach(); spin()
-ck("there is a way out", bool(a.quit_find.winfo_manager()))
-a.stop_finding(); spin()
-ck("stopping ends it and keeps the rest", (a.finding, a.lesson, a.config["spots"], bool(a.quit_find.winfo_manager())), (None, [], kept, False))
-L.buttons = frozenset({7}); spin(0.06)
-ck("later presses only select", (a.pick, a.config["spots"]), ("L:B7", kept))
-L.buttons = frozenset(); spin(0.06)
-
-# mistakes while teaching
-a.reset_picture(); spin()
-ck("reset puts the picture back", (a.config["spots"], a.spots["orange_left"]), ({}, "B35"))
-mapping_was = m.json.dumps(a.engine.own)
-
-
-def press(*n):
-    L.buttons = frozenset(n); spin(0.06)
-
-
-a.teach(); spin()
-a.assign({"key": "Q"})
-ck("choosing an action can't change what was picked before", m.json.dumps(a.engine.own), mapping_was)
-ck("Clear is out of the way", (bool(a.clear_button.winfo_manager()), bool(a.cap.winfo_manager())), (False, False))
-press(24); press(24, 25)
-ck("a two-stage trigger counts once", (a.spots["trigger"], a.finding), ("B24", m.TEACH[1]))
-press(); press(24); press()
-ck("the same button again isn't used", (a.spots["trigger"], a.spots["lever_left"], a.finding, "already done" in a.now["text"]), ("B24", None, "lever_left", True))
-press(26); press()
-ck("the right one carries on", (a.spots["lever_left"], a.finding), ("B26", "lever_right"))
-a.back(); spin()
-ck("Back undoes the last", (a.spots["lever_left"], a.finding, a.lesson[0]), (None, "lever_left", "lever_right"))
-a.skip_part(); a.back(); a.back(); spin()
-ck("Back works after a skip, to the start", (a.finding, a.spots["trigger"], len(a.lesson)), ("trigger", None, len(m.TEACH) - 1))
-a.stop_finding(); spin()
-ck("Clear comes back", bool(a.clear_button.winfo_manager()))
 
 # looking around
 a.engine.own["L:Y"] = {"mode": "two", "low": {"key": "W"}}

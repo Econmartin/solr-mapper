@@ -14,9 +14,8 @@ Double-click `SolR-Mapper.bat`. It needs Windows and Python 3 with tkinter, and 
 ## The picture
 
 Bright orange is what you're pressing now, dark orange is what's set up, and white outlines what you're editing. The
-numbers match the ones printed on the Sol-R. Some parts, such as the trigger, have no printed number. Choose
-**Manage > Teach the picture my buttons** and press each one when it asks. **Back** undoes the last one, and **Esc** stops and
-keeps what you've done. **Manage > Reset the picture** forgets it all without touching your mappings. If a part lights up wrongly, select it and click **Picture wrong?**.
+numbers match the ones printed on the Sol-R. Some, such as the trigger, have no printed number: press
+one and it lights up under **Other buttons**. Set it like any other, and use **My name for it** to call it Trigger.
 
 ## What a control can do
 
