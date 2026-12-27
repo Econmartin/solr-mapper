@@ -84,6 +84,12 @@ These go through GHOST PROTOCOL, so they need no shortcut. Type a word such as "
 - **"Ahead"** means the closest thing to where your ship's nose points, within 15 degrees. It isn't where the camera looks.
 - **(hold)** means holding the button for a second, so a bump can't do it. For power, a press turns it on and a hold turns
   it off.
+- **There are two of each ship power button,** so you choose what happens to a running Displacement Shield:
+  - **Ship power off, keep shield up** switches off the other modules one by one, like the game's own button. It
+    takes several seconds. **Ship power off, shield too** cuts everything at once.
+  - **Ship power on, keep shield as is** brings back what went off. **Ship power on, lower shield** does what the game's
+    own button does.
+  - **Ship power on/off** on one button keeps the shield up both ways.
 - **Combat, mining, industry and fleet need more access.** Click **Allow extras**, then **Allow** in the game.
 - **Each one takes a moment.** The game answers in about a third of a second, and some actions ask it a few things first.
 - **Left out on purpose:** anything that destroys, jettisons or sells items, or spends from your wallet.

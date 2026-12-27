@@ -88,6 +88,35 @@ x=pw(True); go(x,tap); x.fail=True; go(x,tap); x.fail=False; r=go(x,hold); ck('n
 x=pw(True); r=go(x,{'link':'power_off'}); ck('a tap on power off only says to hold',(x.on,r),(True,([],'t: keep holding')))
 r=go(x,{'link':'power_off','held':True}); ck('power off',(x.on,r[1]),(False,'t: off')); r=go(x,{'link':'power_on'}); ck('power on',(x.on,r[1]),(True,'t: on')); ck('says when it was on already',go(x,{'link':'power_on'})[1],"t: it's already on")
 ck('power actions survive sharing',[m.clean_action({'link':k,'held':True}) for k in('power','power_on','power_off')],[{'link':'power'},{'link':'power_on'},{'link':'power_off'}])
+# ship power with the shield running: the rest goes off one by one, as the game's own button does
+FIT=[(1,'Displacement Shield',99034,'Countermeasure'),(2,'Emergency Generator',5,'Power Generator'),(3,'Fuel Bay',6,'Energy'),(4,'Capacitor',7,'Energy'),(5,'Command Pod',8,'Command'),
+     (6,'Nest',9,'Storage'),(7,'Beacon',10,'Network'),(8,'Locus',99418,'Cast'),(9,'Docking Clamp',11,'Utility'),(10,'Cutting Laser',12,'Extractor'),(11,'Thruster',13,'Propulsion'),(12,'Cargo Hold',14,'Storage'),(13,'Leap',15,'Propulsion')]
+def sh(shield=True,parked=()):
+    x=mk([]); x.main=True; x.parked=list(parked); x.shield=shield; x.stuck=False; x.sent=[]; x.mods={i:i!=13 for i,*_ in FIT}
+    def call(c,**a):
+        if c=='list_abilities': return {'ship_powered':x.main,'modules':[{'module_id':i,'name':n,'type_id':t,'online':x.mods[i] and x.main,'active':i==1 and x.shield,'abilities':[]} for i,n,t,_ in FIT]}
+        if c=='list_modules': return {'modules':[{'module_id':i,'type_name':n,'type_id':t,'group_name':g,'online':x.mods[i] and x.main,'active':i==1 and x.shield,'power_switch':n!='Cargo Hold'} for i,n,t,g in FIT]}
+        x.sent.append(c)
+        if c=='set_ship_power': was=x.main; x.main=a['on']; x.shield=x.shield and a['on']; return {'changed':was!=x.main}
+        if c=='deactivate_module': assert a['module_id']==1; x.shield=x.stuck; return {}
+        assert c=='set_module_online',c
+        x.mods[a['module_id']]=a['online']; return {'online':a['online']}
+    x.call=call; return x
+offs=lambda x: sorted(i for i,v in x.mods.items() if not v)
+off={'link':'power_off','held':True}; up={'link':'power_on'}
+x=sh(); r=go(x,off); ck('power off leaves the shield and what it needs on',(offs(x),x.main,x.shield,r[1]),([10,11,13],True,True,'t: shield still up, the rest off')); ck('and never touches main power','set_ship_power' in x.sent,False)
+ck('remembers what it switched off',x.parked,[10,11]); ck('a second power off says so',go(x,off)[1],"t: already off, shield up")
+r=go(x,up); ck('power on brings back only those, shield still up',(offs(x),x.shield,x.parked,r[1]),([13],True,[],'t: on')); ck('and then says it is on',go(x,up)[1],"t: it's already on")
+x=sh(); go(x,tap); r=go(x,hold); ck('the on/off button does the same',(offs(x),x.main,r[1]),([10,11,13],True,'t: shield still up, the rest off')); go(x,tap); ck('and its next press is on',(offs(x),x.parked),([13],[]))
+x=sh(False); r=go(x,off); ck('with no shield running it cuts main power',(x.main,x.sent,r[1]),(False,['set_ship_power'],'t: off'))
+x=sh(); go(x,off); x.shield=False; r=go(x,off); ck('shield down later: a second power off cuts the rest',(x.main,r[1]),(False,'t: off')); go(x,up); ck('and power on brings everything back',(x.main,offs(x)),(True,[13]))
+x=sh(); go(x,off); y=sh(parked=x.parked); y.mods.update(x.mods); go(y,up); ck('still works after a restart',offs(y),[13])
+x=sh(parked=[10]); go(x,tap); go(x,hold); ck('modules the player brought back themselves count as on',offs(x),[10,11,13])
+cut,low={'link':'power_cut','held':True},{'link':'power_on_lower'}
+x=sh(); r=go(x,{'link':'power_cut'}); ck('the full power off needs a hold too',(x.main,r[1]),(True,'t: keep holding')); r=go(x,cut); ck('the full power off takes the shield down',(x.main,x.shield,x.sent,r[1]),(False,False,['set_ship_power'],'t: off')); ck('and says when it is off already',go(x,cut)[1],"t: it's already off")
+x=sh(); go(x,off); r=go(x,low); ck('the other power on lowers the shield first',(offs(x),x.shield,x.sent[-4],r[1]),([13],False,'deactivate_module','t: on, shield down'))
+x=sh(False); go(x,cut); r=go(x,low); ck('and with no shield up it is a plain power on',(x.main,r[1]),(True,'t: on'))
+m.SETTLE=.3; x=sh(); go(x,off); x.stuck=True; x.do(low,'t'); time.sleep(1.2); ck('a shield that will not drop leaves power alone',(offs(x),x.status),([10,11,13],'t: shield still up, nothing changed')); m.SETTLE=6
 # module power and groups
 SW=[{'commands':['set_module_online'],'usable':True}]
 def pm(*mods,stuck=(),links=()):

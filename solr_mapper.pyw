@@ -305,8 +305,10 @@ AREAS = {
     },
     "Ship": {
         "power": ("Ship power on/off (hold for off)", "set_ship_power", None),
-        "power_on": ("Ship power on", "set_ship_power", {"on": True}),
-        "power_off": ("Ship power off (hold)", "set_ship_power", {"on": False}),
+        "power_on": ("Ship power on, keep shield as is", "set_ship_power", {"on": True}),
+        "power_on_lower": ("Ship power on, lower shield", "set_ship_power", None),
+        "power_off": ("Ship power off, keep shield up (hold)", "set_ship_power", {"on": False}),
+        "power_cut": ("Ship power off, shield too (hold)", "set_ship_power", None),
         "refuel": ("Refuel from cargo", "refuel", None),
         "scan_wide": ("Scan ahead, wide", "directional_scan", {"angle": 45}),
         "scan_narrow": ("Scan ahead, narrow and far", "directional_scan", {"angle": 10}),
@@ -360,8 +362,11 @@ FITTED = ("directional_scan", "swap_worn_charges", "deploy", "set_transponder_mo
 NEEDS = {"Combat": "combat", "Mining": "industry", "Industry": "industry", "Fleet": "fleet", "Cargo": "cargo", "Ship": "ship",
          "Views": "ui"}     # the access each area needs; the rest need nav
 LINKED = ("link", "module", "power", "group")   # kinds of action that go through the game link
-HOLD = ("power_off", "cast_commit", "deploy", "signal_public", "fleet_leave", "fleet_warp")
+HOLD = ("power_off", "power_cut", "cast_commit", "deploy", "signal_public", "fleet_leave", "fleet_warp")
 HOLD_TIME = 1.0     # seconds to hold a button for these, and to turn power off, so a bump can't
+SHIELD = 99034  # the Displacement Shield. While it runs, power off leaves it and these on, as the game's own button does
+STAYS_ON = {"type_id": (SHIELD, 99418, 99419), "group_name": ("Power Generator", "Energy", "Command")}    # and Locus, Anchor
+STAYS_ON_NAMES = ("Nest", "Nursery", "Beacon", "Clamp")
 SETTLE = 6      # seconds to wait for modules to finish switching
 SLOW = {"refuel": 60, "refuel_at_dock": 60, "undock_berth": 30, "initiate_static_cast": 30}   # seconds to wait for an answer
 AIM = 15    # how many degrees off the nose still counts as ahead
@@ -409,6 +414,7 @@ class Game:
         self.character = None
         self._want = self._sent = None
         self._pressed = None    # the last power action pressed, and whether it was on by then
+        self.parked = []        # modules that power off switched off one by one, for power on to bring back
         self.groups = {}        # the player's module groups: name -> module names
         self._todo = collections.deque()
         self._wake = threading.Event()
@@ -485,10 +491,9 @@ class Game:
             return getattr(self, "_" + action["link"])()
         if command in FITTED:
             return self._fitted(command, arguments)
-        reply = self.call(command, **arguments)
         if command == "set_ship_power":
-            now = "on" if arguments["on"] else "off"
-            return now if reply.get("changed") else f"it's already {now}"
+            return self._ship_power(arguments["on"])
+        self.call(command, **arguments)
         if command in ("set_throttle", "stop"):
             self._sent = None
         return "done"
@@ -521,15 +526,55 @@ class Game:
 
     def _is_on(self, action):
         if "link" in action:
-            return self.call("list_abilities")["ship_powered"]
+            now = self.call("list_abilities")
+            return now["ship_powered"] and not any(m["module_id"] in self.parked and not m["online"] for m in now["modules"])
         return all(m["online"] for m in self._chosen(action))
+
+    def _ship_power(self, on):
+        """Main power. With the shield running, off leaves it up and switches off the rest one by one."""
+        if on:
+            changed = self.call("set_ship_power", on=True).get("changed")
+            back = [m for m in self.modules() if m["module_id"] in self.parked and not m["online"]]
+            said = self._set(back, True)[0]
+            self.parked = []
+            return said if changed or back else "it's already on"
+        fitted = self.call("list_modules")["modules"]
+        if not any(m["type_id"] == SHIELD and m["active"] for m in fitted):
+            return self._power_cut()
+        rest = [{**m, "name": m["type_name"]} for m in fitted if m["online"] and m["power_switch"]
+                and not any(m[k] in kept for k, kept in STAYS_ON.items()) and not any(n in m["type_name"] for n in STAYS_ON_NAMES)]
+        if not rest:
+            return "already off, shield up"
+        self.parked = sorted({*self.parked, *(m["module_id"] for m in rest)})
+        return f"shield still up, the rest {self._set(rest, False)[0]}"
+
+    def _power_cut(self):
+        """Main power off, whatever is running."""
+        return "off" if self.call("set_ship_power", on=False).get("changed") else "it's already off"
+
+    def _power_on_lower(self):
+        """Lowers the shield first, as the game's own button does."""
+        def up():
+            return [m["module_id"] for m in self.modules() if m["type_id"] == SHIELD and m["active"]]
+        shields, end = up(), time.time() + SETTLE
+        for i in shields:
+            self.call("deactivate_module", module_id=i)
+        while shields and up():
+            if time.time() > end:
+                raise RuntimeError("shield still up, nothing changed")
+            time.sleep(0.5)
+        said = self._ship_power(True)
+        return f"{said}, shield down" if shields else said
 
     def _switch(self, action, on):
         """(what to tell the player, whether anything changed)"""
-        word = "on" if on else "off"
         if "link" in action:
-            self.call("set_ship_power", on=on)
-            return word, True
+            return self._ship_power(on), True
+        return self._set([m for m in self._chosen(action) if m["online"] != on], on)
+
+    def _set(self, todo, on):
+        """Switches these modules, and says how it went as _switch does."""
+        word = "on" if on else "off"
 
         def one(m):
             """(module, why it didn't switch): "" when it did, None when the game is still on it"""
@@ -547,7 +592,6 @@ class Game:
                 now = {m["module_id"]: m["online"] for m in self.modules()}
                 results = [(m, "" if why is None and now.get(m["module_id"]) == on else why) for m, why in results]
             return results
-        todo = [m for m in self._chosen(action) if m["online"] != on]
         source = [m for m in todo if "Generator" in m["name"]]
         rest = [m for m in todo if m not in source]
         results = []
@@ -1486,6 +1530,7 @@ class App:
         self.engine = Engine(sticks, sender, game, keys, store.mapping)
         self.engine.shared = store.settings["swap"]
         game.groups, self.group_window = store.settings["groups"], None
+        game.parked = list(store.settings.get("parked", []))
         self.swaps = collections.deque()
         self.engine.on_swap = self.swaps.append
         self.pick, self.capturing, self.messages = "L:X", False, []
@@ -2164,6 +2209,9 @@ class App:
                 self.config["scopes"] = SCOPES
             self.fill()
             self.save()
+        if self.game.parked != self.config.get("parked", []):   # so power on still works after a restart
+            self.config["parked"] = list(self.game.parked)
+            self.store.save()
         while self.swaps:
             self.swap_from_stick(self.swaps.popleft())
         run = self.engine.running
