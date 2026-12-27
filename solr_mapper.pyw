@@ -33,21 +33,27 @@ AXIS_NAMES = {
     "Slider": ("Spare axis 1", "One end", "Other end"),
     "Dial": ("Spare axis 2", "One end", "Other end"),
 }
-# Every button on the picture: the number the stick sends, and its name. The numbers are the ones printed on the
+# Every button on the picture: what the stick sends, and its name. The numbers are the ones printed on the
 # Sol-R where it has them. None means the player shows the app which one it is, by pressing it once.
 SPOTS = {
-    "switch1_up": (1, "Switch 1 up"), "switch1_down": (2, "Switch 1 down"), "switch2_up": (3, "Switch 2 up"), "switch2_down": (4, "Switch 2 down"),
-    "switch3_up": (14, "Switch 3 up"), "switch3_down": (15, "Switch 3 down"), "switch4_up": (12, "Switch 4 up"), "switch4_down": (13, "Switch 4 down"),
-    "panel5": (5, "Left panel button"), "panel6": (6, "Left panel button"), "panel7": (7, "Left panel button"), "panel8": (8, "Left panel button"),
-    "panel16": (16, "Right panel button"), "panel17": (17, "Right panel button"), "panel18": (18, "Right panel button"), "panel19": (19, "Right panel button"),
-    "dial_a": (9, "Dial turn"), "dial_b": (10, "Dial turn"), "dial_press": (11, "Dial press"),
-    "select1": (20, "Selector position 1"), "select2": (21, "Selector position 2"), "select3": (22, "Selector position 3"), "select4": (23, "Selector position 4"),
-    "hat_press": (30, "Left hat press"), "thumb": (None, "Thumbstick press"), "orange_left": (35, "Left orange button"), "orange_right": (39, "Right orange button"),
-    "scroll_up": (37, "Scroll wheel up"), "scroll_press": (36, "Scroll wheel press"), "scroll_down": (38, "Scroll wheel down"),
-    "rhat_press": (40, "Right hat press"), "rhat_up": (41, "Right hat up"), "rhat_right": (42, "Right hat right"),
-    "rhat_down": (43, "Right hat down"), "rhat_left": (44, "Right hat left"),
-    "trigger": (31, "Trigger"), "lever_left": (32, "Front lever left"), "lever_right": (34, "Front lever right"), "pinky": (None, "Pinky button"),
+    "switch1_up": ("B1", "Switch 1 up"), "switch1_down": ("B2", "Switch 1 down"), "switch2_up": ("B3", "Switch 2 up"), "switch2_down": ("B4", "Switch 2 down"),
+    "switch3_up": ("B14", "Switch 3 up"), "switch3_down": ("B15", "Switch 3 down"), "switch4_up": ("B12", "Switch 4 up"), "switch4_down": ("B13", "Switch 4 down"),
+    "panel5": ("B5", "Left panel button"), "panel6": ("B6", "Left panel button"), "panel7": ("B7", "Left panel button"), "panel8": ("B8", "Left panel button"),
+    "panel16": ("B16", "Right panel button"), "panel17": ("B17", "Right panel button"), "panel18": ("B18", "Right panel button"), "panel19": ("B19", "Right panel button"),
+    "dial_a": ("B9", "Dial turn"), "dial_b": ("B10", "Dial turn"), "dial_press": ("B11", "Dial press"),
+    "select1": ("B20", "Selector position 1"), "select2": ("B21", "Selector position 2"), "select3": ("B22", "Selector position 3"), "select4": ("B23", "Selector position 4"),
+    "hat_up": ("Hat up", "Left hat up"), "hat_right": ("Hat right", "Left hat right"), "hat_down": ("Hat down", "Left hat down"),
+    "hat_left": ("Hat left", "Left hat left"), "hat_press": ("B30", "Left hat press"), "thumb": (None, "Thumbstick press"), "orange_left": ("B35", "Left orange button"), "orange_right": ("B39", "Right orange button"),
+    "scroll_up": ("B37", "Scroll wheel up"), "scroll_press": ("B36", "Scroll wheel press"), "scroll_down": ("B38", "Scroll wheel down"),
+    "rhat_press": ("B40", "Right hat press"), "rhat_up": ("B42", "Right hat up"), "rhat_right": ("B43", "Right hat right"),
+    "rhat_down": ("B44", "Right hat down"), "rhat_left": ("B41", "Right hat left"),
+    "trigger": (None, "Trigger"), "lever_left": (None, "Front lever left"), "lever_right": (None, "Front lever right"), "pinky": (None, "Pinky button"),
 }
+# The parts the guided setup asks for, because no number is printed next to them.
+TEACH = ("trigger", "lever_left", "lever_right", "pinky", "thumb", "hat_up", "hat_right", "hat_down", "hat_left", "hat_press",
+         "rhat_up", "rhat_right", "rhat_down", "rhat_left", "rhat_press")
+LEVERS = ("Z", "Slider", "Dial")    # these stay where you put them; the others spring back to the middle
+UPRIGHT = ("Y", "Ry")               # these look up and down; the others look left and right
 SELECTOR = {"select1", "select2", "select3", "select4"}     # one of these is always on
 
 # ---------------------------------------------------------------- sticks
@@ -245,6 +251,11 @@ class Sender:
             i.type, i.ki = 1, KEYBDINPUT(vk, u32.MapVirtualKeyW(vk, 0), flags, 0, 0)
         self._send(i)
 
+    def move(self, dx, dy):
+        i = INPUT()
+        i.type, i.mi = 0, MOUSEINPUT(dx, dy, 0, 1, 0, 0)
+        self._send(i)
+
     def wheel(self, amount):
         i = INPUT()
         i.type, i.mi = 0, MOUSEINPUT(0, 0, amount & 0xFFFFFFFF, 0x800, 0, 0)
@@ -399,6 +410,9 @@ def default_mapping():
     }
 
 
+LOOK_SPEED = 1500   # mouse steps a second with the stick pushed all the way, at 100%
+
+
 class Engine:
     """Turns stick movement into held keys. It has no window, so it can be tested by itself."""
 
@@ -414,6 +428,7 @@ class Engine:
         self.waiting = set()    # pushed since before the start, so ignored until let go
         self.start_at = {}      # where each throttle lever was at the start
         self.lever = {}         # the last throttle each lever asked for
+        self.look_at, self.look_rest = 0.0, [0.0, 0.0]
         self.lock = threading.Lock()
 
     def label(self, action):
@@ -534,6 +549,7 @@ class Engine:
                     continue
                 want += [k for k in keys if k not in want]
             self._hold(want)
+            self._look()
             for control, m in self.mapping.items():
                 s = self.sticks[control[0]]
                 if m.get("mode") != "throttle" or "invert" not in m or not s.seen:
@@ -547,6 +563,23 @@ class Engine:
                     if last is None or abs(v - last) >= 0.015 or (v != last and v in (0.0, 1.0)):
                         self.lever[control] = v
                         self.game.throttle(v)
+
+    def _look(self):
+        """Moves the mouse for the axes set to look around: the further they're pushed, the faster."""
+        now = time.perf_counter()
+        passed, self.look_at = min(0.05, now - self.look_at), now
+        for control, m in self.mapping.items():
+            s, axis = self.sticks[control[0]], control[2:]
+            if m.get("mode") != "mouse" or not s.connected or not s.seen:
+                continue
+            v = s.axes[axis] * 2 - 1
+            push = max(0.0, (abs(v) - 0.08) / 0.92) ** 1.7     # still in the middle, gentle near it
+            step = push * LOOK_SPEED * m.get("speed", 1.0) * passed
+            self.look_rest[axis in UPRIGHT] += -step if (v < 0) != bool(m.get("invert")) else step
+        dx, dy = (int(r) for r in self.look_rest)
+        if dx or dy:
+            self.look_rest = [self.look_rest[0] - dx, self.look_rest[1] - dy]
+            self.sender.move(dx, dy)
 
     def _hold(self, want):
         for k in sorted((k for k in self.held if k not in want), key=lambda k: k in MODS):
@@ -617,8 +650,12 @@ def clean_profile(data):
         bad = [s for s, a in entry.items() if not a]
         for s in bad:
             del entry[s]
-        if axis and m.get("mode") in ("two", "throttle"):
+        if axis and m.get("mode") in ("two", "throttle", "mouse"):
             entry["mode"] = m["mode"]
+            if (m["mode"] == "throttle") != (control[2:] in LEVERS) and m["mode"] != "two":
+                entry["mode"] = "two"       # a stick can't be a throttle, and a lever can't look around
+            if isinstance(m.get("speed"), (int, float)):
+                entry["speed"] = min(3.0, max(0.1, float(m["speed"])))
             if isinstance(m.get("level"), (int, float)):
                 entry["level"] = min(0.9, max(0.1, float(m["level"])))
             if isinstance(m.get("invert"), bool):
@@ -836,7 +873,7 @@ class Picture:
         c.create_oval(*self.at(238, 300, 362, 340), fill="#2b2925", outline=LINE, width=2)
         self.body(176, 8, 424, 8, 456, 40, 452, 96, 388, 178, 212, 178, 148, 96, 144, 40)
         # on the head
-        self.pad(206, 62, 40, "Hat up", "Hat right", "Hat down", "Hat left")
+        self.pad(206, 62, 40, "hat_up", "hat_right", "hat_down", "hat_left")
         self.oval("hat_press", 206, 62, 15)
         self.pad(300, 58, 42, ("Ry", "low"), ("Rx", "high"), ("Ry", "high"), ("Rx", "low"))
         self.oval("thumb", 300, 58, 17)
@@ -879,12 +916,12 @@ class Picture:
         self.lists = [self.text(x, 188, "", 7, anchor="nw", fill=DIM, justify="left") for x in (12, 350)]
         self.info = self.text(300, 514, "", 10, fill=TEXT, width=580 * self.s)
         # anything the picture has no place for
-        chips = [f"B{n}" for n in range(1, NBUTTONS + 1) if n not in self.app.spots.values()]
+        chips = [k for k in [f"B{n}" for n in range(1, NBUTTONS + 1)] + ["Hat " + d for d in HATS] if k not in self.app.spots.values()]
         chips += [(a, None) for a in ("Slider", "Dial") if a in self.app.moved or f"{self.side}:{a}" in self.app.mapping]
         if chips:
             self.text(8, 544, "Not placed:", 8, anchor="w")
         for i, what in enumerate(chips[:14]):
-            self.box(what, 96 + i * 36, 532, 128 + i * 36, 556, what[1:] if isinstance(what, str) else what[0], 8)
+            self.box(what, 96 + i * 36, 532, 128 + i * 36, 556, (what[1:] if what[0] == "B" else what[4:]) if isinstance(what, str) else what[0], 7)
         self.update()
 
     # what each part means
@@ -893,21 +930,22 @@ class Picture:
         if isinstance(what, tuple):
             return f"{self.side}:{what[0]}", what[1]
         if what in SPOTS:
-            n = self.app.spots.get(what)
-            return (f"{self.side}:B{n}" if n else None), None
+            key = self.app.spots.get(what)
+            return (f"{self.side}:{key}" if key else None), None
         return f"{self.side}:{what}", None
 
     def pressed(self, what):
         s = self.app.sticks[self.side]
         if isinstance(what, tuple):
             return what[1] is not None and s.connected and (s.axes[what[0]] < 0.33 if what[1] == "low" else s.axes[what[0]] > 0.67)
-        if what in SPOTS:
-            return self.app.spots.get(what) in s.buttons
+        what = self.app.spots.get(what) if what in SPOTS else what
+        if not what:
+            return False
         return what[4:] in s.hat_directions() if what.startswith("Hat") else int(what[1:]) in s.buttons
 
     def is_set(self, control, end):
         m = self.app.mapping.get(control, {})
-        return bool(m) and (end is None or (m.get("mode") == "two" and bool(m.get(end))))
+        return bool(m) and (end is None or m.get("mode") == "mouse" or (m.get("mode") == "two" and bool(m.get(end))))
 
     def update(self):
         if not self.parts:
@@ -963,6 +1001,9 @@ class Picture:
             m = app.mapping.get(f"{self.side}:{a}", {})
             if m.get("mode") == "throttle":
                 lines.append("Lever: Throttle" if a == "Z" else f"{AXIS_NAMES[a][0]}: Throttle")
+            elif m.get("mode") == "mouse":
+                line = f"{AXIS_NAMES[a][0].split(',')[0]}: Look around"
+                lines += [line] if line not in lines else []
             elif m.get("mode") == "two":
                 lines += [f"{name}: {short(m[end])}" for end, name in (("low", low), ("high", high)) if m.get(end)]
         rest = [c for c in app.mapping if c[0] == self.side and c[2:] not in AXES]
@@ -982,6 +1023,8 @@ class Picture:
         m = self.app.mapping.get(control, {})
         if end:
             name, does = AXIS_NAMES[what[0]][1 if end == "low" else 2], m.get(end) if m.get("mode") == "two" else None
+            if m.get("mode") == "mouse":
+                return f"{name}: looks around"
             return f"{name}: {self.app.action_name(does)}"
         return f"{self.app.control_name(control)}: {self.app.summary(control) or 'nothing'}"
 
@@ -1011,6 +1054,7 @@ class App:
         self.swaps = collections.deque()
         self.engine.on_swap = self.swaps.append
         self.pick, self.capturing, self.messages = "L:X", False, []
+        self.lesson = []        # parts the guided setup still has to ask for
         self.finding = None     # the part of the picture waiting for its button to be pressed
         self.moved = set()      # spare axes that turned out to do something
         self.pushed = {s: {} for s in sticks}
@@ -1078,7 +1122,8 @@ class App:
         self._menu(head, "Share", (("Copy a share code", self.copy_code), ("Add from a copied code", self.paste_code), None,
                                    ("Save to a file...", self.save_file), ("Add from a file...", self.open_file)))
         self._menu(head, "Manage", (("New, empty", self.new_mapping), ("New, copied from this one", lambda: self.new_mapping(copy=True)), None,
-                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping)))
+                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping), None,
+                                    ("Teach the picture my buttons", self.teach)))
         self.combo = ttk.Combobox(head, state="readonly", width=24, font=(BODY, 11))
         self.combo.pack(side="right", padx=(8, 0), ipady=3)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.use(self.combo.get()))
@@ -1128,7 +1173,7 @@ class App:
 
     @property
     def spots(self):
-        """Which button number each part of the picture is."""
+        """What the stick sends for each part of the picture, such as B35 or Hat up."""
         mine = self.config["spots"]
         return {s: mine.get(s, d[0]) for s, d in SPOTS.items()}
 
@@ -1136,18 +1181,33 @@ class App:
         for p in self.pictures.values():
             p.draw()
 
-    def find_spot(self, spot, side=None):
+    def teach(self):
+        """Asks for each part without a printed number, one after another."""
+        self.lesson = list(TEACH)
+        self.find_spot(self.lesson.pop(0), keep=True)
+
+    def next_lesson(self):
+        if self.lesson:
+            self.find_spot(self.lesson.pop(0), keep=True)
+        else:
+            self.finding = None
+            self.show()
+            self.tell("All done. The picture now matches your sticks.")
+
+    def find_spot(self, spot, side=None, keep=False):
         """Waits for the player to press the real button for a part of the picture."""
         self.engine.stop()
         self.capturing, self.finding = False, spot
+        if not keep:
+            self.lesson = []
         self.messages.clear()
         self.show()
 
-    def place(self, spot, number):
-        """Links a part of the picture to a button. Whatever had that button gets this part's old one."""
+    def place(self, spot, key):
+        """Links a part of the picture to what the stick sends. Whatever had that gets this part's old one."""
         spots = self.spots
-        old, other = spots[spot], next((s for s, n in spots.items() if n == number and s != spot), None)
-        self.config["spots"][spot] = number
+        old, other = spots[spot], next((s for s, k in spots.items() if k == key and s != spot), None)
+        self.config["spots"][spot] = key
         if other:
             self.config["spots"][other] = old
         self.finding = None
@@ -1170,8 +1230,15 @@ class App:
         self.mode = tk.StringVar(value="none")
         r = tk.Frame(self.axis_box, bg=PANEL)
         r.pack(fill="x")
-        for v, t in (("none", "Not used"), ("two", "An action each way"), ("throttle", "Smooth throttle")):
-            ttk.Radiobutton(r, text=t, value=v, variable=self.mode, command=self.set_mode).pack(side="left", padx=(0, 14))
+        self.modes = {}
+        for v, t in (("none", "Not used"), ("two", "An action each way"), ("mouse", "Look around"), ("throttle", "Smooth throttle")):
+            self.modes[v] = ttk.Radiobutton(r, text=t, value=v, variable=self.mode, command=self.set_mode)
+        self.look_box = tk.Frame(self.axis_box, bg=PANEL)
+        self.label(self.look_box, "How fast it looks, %").pack(side="left")
+        self.speed = tk.Scale(self.look_box, from_=10, to=300, orient="horizontal", bg=PANEL, fg=TEXT, troughcolor=TILE, highlightthickness=0, length=170, command=self.set_speed)
+        self.speed.pack(side="left", padx=8)
+        self.reverse = tk.BooleanVar()
+        ttk.Checkbutton(self.look_box, text="Reverse this direction", variable=self.reverse, command=self.set_reverse).pack(side="left", padx=8)
         self.two_box = tk.Frame(self.axis_box, bg=PANEL)
         self.slot_var = tk.StringVar(value="low")
         self.slot_buttons = {}
@@ -1195,6 +1262,7 @@ class App:
         self.cap = ttk.Button(bt, text="Use a key I press", command=self.capture)
         self.cap.pack(side="left")
         ttk.Button(bt, text="Clear", command=self.clear).pack(side="left", padx=8)
+        self.skip = ttk.Button(bt, text="Skip this one", command=self.next_lesson)
         self.fix = ttk.Button(bt, text="Picture wrong?", command=lambda: self.find_spot(self.spot_of(self.pick)))
         self.warn = self.label(left, "", fg=DIM, justify="left", wraplength=470)
         self.warn.pack(fill="x", pady=(8, 0))
@@ -1320,16 +1388,14 @@ class App:
         c = control[2:]
         if c in AXES:
             base = AXIS_NAMES[c][0]
-        elif c.startswith("Hat"):
-            base = "Left hat " + c[4:]
         else:
-            spot = self.spot_of(control)
-            base = f"{SPOTS[spot][1]} ({c[1:]})" if spot else f"Button {c[1:]}"
+            spot, number = self.spot_of(control), f" ({c[1:]})" if c[0] == "B" else ""
+            base = f"{SPOTS[spot][1]}{number}" if spot else f"Button {c[1:]}" if number else c
         return f"{name}: {base}" if name else base
 
     def spot_of(self, control):
         """The part of the picture a button control is, if it has been placed."""
-        return next((s for s, n in self.spots.items() if control[2:] == f"B{n}"), None)
+        return next((s for s, k in self.spots.items() if control[2:] == k), None)
 
     def action_name(self, action):
         if not action:
@@ -1358,6 +1424,8 @@ class App:
         m = self.mapping.get(control)
         if not m:
             return ""
+        if m.get("mode") == "mouse":
+            return "Looks around"
         if m.get("mode") == "throttle":
             return f"Throttle {self.engine.throttle_value(control):.0%}" if "invert" in m else "Throttle: click here to set its zero"
         short = lambda a: self.action_name(a).split(" (")[0]
@@ -1370,26 +1438,34 @@ class App:
         self.pick = control
         if end:
             self.slot_var.set(end)
-        self.capturing, self.finding = False, None
+        self.capturing, self.finding, self.lesson = False, None, []
         self.messages.clear()
         self.show()
+
+    def is_lever(self):
+        return self.pick[2:] in LEVERS
 
     def is_axis(self):
         return self.pick[2:] in AXES
 
     def show(self):
         m = self.mapping.get(self.pick, {})
-        self.title.config(text=SPOTS[self.finding][1] if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
+        self.title.config(text=f"Press: {SPOTS[self.finding][1]}" if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
         self.fix.pack_forget()
+        self.skip.pack_forget()
+        if self.finding and (self.lesson or self.finding == TEACH[-1]):
+            self.skip.pack(side="left")
         if self.spot_of(self.pick) and not self.finding:
             self.fix.pack(side="left")
         if self.name_var.get() != self.store.names.get(self.pick, ""):
             self.name_var.set(self.store.names.get(self.pick, ""))
-        for f in (self.axis_box, self.two_box, self.thr_box):
+        for f in (self.axis_box, self.two_box, self.thr_box, self.look_box, *self.modes.values()):
             f.pack_forget()
         if self.is_axis():
             mode = m.get("mode", "none")
             self.mode.set(mode)
+            for v in ("none", "two", "throttle" if self.pick[2:] in LEVERS else "mouse"):
+                self.modes[v].pack(side="left", padx=(0, 14))
             self.axis_box.pack(fill="x", pady=(4, 0), before=self.now)
             if mode == "two":
                 self.two_box.pack(fill="x", pady=(4, 0))
@@ -1398,14 +1474,20 @@ class App:
                 self.level.set(round(m.get("level", 0.35) * 100))
             elif mode == "throttle":
                 self.thr_box.pack(fill="x", pady=(4, 0))
+            elif mode == "mouse":
+                self.look_box.pack(fill="x", pady=(4, 0))
+                self.speed.set(round(m.get("speed", 1.0) * 100))
+                self.reverse.set(bool(m.get("invert")))
             end = m.get(self.slot_var.get())
             way = AXIS_NAMES[self.pick[2:]][1 if self.slot_var.get() == "low" else 2]
             text = {"none": f"{way}: choose an action from the list.", "two": f"{way}: {self.action_name(end)}" + self.advice(end),
+                    "mouse": "Moves the view like a mouse does. Push further to look faster.",
                     "throttle": "The lever sets your speed through the game link. It waits until you move it."}[mode]
         else:
             text = f"Does: {self.action_name(m.get('press'))}" + self.advice(m.get("press"))
         self.now.config(text="Press the key you want now..." if self.capturing else
-                        "Press this on either stick now, and the picture will remember it." if self.finding else text)
+                        "Press this on either stick now, and the picture will remember it."
+                        + (f" {len(self.lesson)} more after this." if self.lesson else "") if self.finding else text)
         keys = [chord(self.engine.key_for(a)) for x in self.mapping.values() for a in (x.get("low"), x.get("high"), x.get("press")) if a]
         mods, plain = {k for c in keys for k in c[:-1]}, any(len(c) == 1 and c[0] not in MODS for c in keys)
         self.warn.config(text=f"Some of your actions hold {' and '.join(sorted(mods))}, which changes what your other keys do while it's held. "
@@ -1439,7 +1521,21 @@ class App:
                 self.engine.own[self.pick] = {**old, "mode": self.mode.get()}
                 if self.mode.get() == "throttle" and self.pick[2:] == "Z":
                     self.engine.own[self.pick].setdefault("invert", True)   # the Sol-R's lever is at zero when it's back
+                pair = {"X": "Y", "Y": "X", "Rx": "Ry", "Ry": "Rx"}.get(self.pick[2:])
+                if self.mode.get() == "mouse" and pair:     # looking needs both directions
+                    self.engine.own.setdefault(f"{self.pick[0]}:{pair}", {"mode": "mouse"})
         self.change(go)
+
+    def set_speed(self, v):
+        m = self.mapping.get(self.pick, {})
+        if m.get("mode") == "mouse" and abs(m.get("speed", 1.0) * 100 - float(v)) > 0.5:
+            for control, other in self.engine.own.items():     # one speed for the whole stick
+                if other.get("mode") == "mouse" and control[0] == self.pick[0]:
+                    other["speed"] = float(v) / 100
+            self.store.save()
+
+    def set_reverse(self):
+        self.change(lambda: self.mapping[self.pick].update(invert=self.reverse.get()))
 
     def set_level(self, v):
         m = self.mapping.get(self.pick)
@@ -1465,8 +1561,8 @@ class App:
                 self.config["swap"].pop(self.pick, None)
                 self.engine.own[self.pick] = {"press": action}
             self.change(go)
-        elif self.mapping.get(self.pick, {}).get("mode") == "throttle":
-            self.now.config(text="This is your throttle. Choose \"An action each way\" first if you want to change that.")
+        elif self.mapping.get(self.pick, {}).get("mode") in ("throttle", "mouse"):
+            self.now.config(text=("This is your throttle." if self.is_lever() else "This looks around.") + " Choose \"An action each way\" first if you want to change that.")
         else:
             def go():
                 m = self.engine.own.setdefault(self.pick, {"mode": "two", "level": 0.35})
@@ -1643,13 +1739,17 @@ class App:
             self.last_axes[side] = dict(s.axes)
             return
         if self.finding:
-            number = next((n for n in new if isinstance(n, int)), None)
-            if number:
+            keys = sorted((n if isinstance(n, str) else f"B{n}") for n in new)
+            keys = [k for k in keys if k[0] == "B"] or (keys if len(keys) == 1 else [])     # not between two hat directions
+            if keys:
                 spot = self.finding
-                self.place(spot, number)
-                self.select(f"{side}:B{number}")
-                self.save()
-                self.tell(f"Got it: {SPOTS[spot][1]} is button {number}.")
+                self.place(spot, keys[0])
+                self.store.save()
+                if self.lesson or spot == TEACH[-1] and self.skip.winfo_manager():
+                    self.next_lesson()
+                else:
+                    self.select(f"{side}:{keys[0]}")
+                    self.tell(f"Got it: {SPOTS[spot][1]}.")
             return
         if new:
             n = next(iter(new))

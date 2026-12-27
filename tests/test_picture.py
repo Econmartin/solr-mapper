@@ -20,6 +20,8 @@ def ck(name, got, want=True):
 class Keys:
     def key(self, k, down): pass
     def wheel(self, a): pass
+    def __init__(self): self.moved = [0, 0]
+    def move(self, dx, dy): self.moved[0] += dx; self.moved[1] += dy
 
 
 class Game:
@@ -31,7 +33,7 @@ class Game:
 
 known = [d[0] for d in m.SPOTS.values() if d[0]]
 ck("no number is used twice", len(known), len(set(known)))
-ck("numbers are real buttons", all(1 <= n <= m.NBUTTONS for n in known))
+ck("numbers are real buttons", all(k[4:] in m.HATS if k.startswith("Hat ") else 1 <= int(k[1:]) <= m.NBUTTONS for k in known))
 keys = m.key_table(m.load_json(m.KEYS, []))
 tmp = tempfile.mkdtemp()
 m.KEYS = os.path.join(tmp, "keys.json")
@@ -82,11 +84,11 @@ L.buttons = frozenset(); spin()
 a.find_spot("thumb"); L.axes["Y"] = 0.0; spin()
 ck("moving the stick doesn't place a button", a.finding, "thumb")
 L.axes["Y"] = 0.5; L.buttons = frozenset({28}); spin()
-ck("pressing one does", (a.spots["thumb"], a.finding, a.pick), (28, None, "L:B28"))
+ck("pressing one does", (a.spots["thumb"], a.finding, a.pick), ("B28", None, "L:B28"))
 L.buttons = frozenset(); spin()
 a.find_spot("orange_left"); L.buttons = frozenset({39}); spin()
-ck("fixing a wrong one swaps the two", (a.spots["orange_left"], a.spots["orange_right"]), (39, 35))
-ck("it is remembered", m.Store(tmp).settings["spots"], {"thumb": 28, "orange_left": 39, "orange_right": 35})
+ck("fixing a wrong one swaps the two", (a.spots["orange_left"], a.spots["orange_right"]), ("B39", "B35"))
+ck("it is remembered", m.Store(tmp).settings["spots"], {"thumb": "B28", "orange_left": "B39", "orange_right": "B35"})
 L.buttons = frozenset(); spin()
 
 a.select("R:X", "high")
@@ -101,6 +103,74 @@ a.assign({"key": "Q"})
 ck("a throttle isn't replaced by accident", a.store.mapping["L:Z"]["mode"], "throttle")
 L.axes["Dial"] = 0.0; spin()
 ck("a spare axis shows up when it moves", any(p["what"] == ("Dial", None) for p in pic.parts))
+
+# teaching the picture, one part after another
+a.teach(); spin()
+ck("it asks for the first part", (a.finding, a.title["text"]), (m.TEACH[0], "Press: Trigger"))
+free = [n for n in range(1, 45) if n not in (28, 35, 39)]
+for i, spot in enumerate(m.TEACH[:-1]):
+    asked = a.finding
+    L.buttons = frozenset({free[i]}); spin(0.06)
+    if (asked, a.spots[spot]) != (spot, f"B{free[i]}"):
+        errors.append(f"teach {spot}: asked {asked}, got {a.spots[spot]}")
+    L.buttons = frozenset(); spin(0.06)
+ck("then the last", a.finding, m.TEACH[-1])
+a.next_lesson(); spin()
+ck("skipping the last one ends it", (a.finding, a.lesson), (None, []))
+ck("nothing ends up on two parts", len([k for k in a.spots.values() if k]), len({k for k in a.spots.values() if k}))
+
+# looking around
+a.engine.own["L:Y"] = {"mode": "two", "low": {"key": "W"}}
+a.select("L:X", "low")
+a.mode.set("mouse"); a.set_mode()
+ck("up and down keep what they already do", a.mapping["L:Y"]["mode"], "two")
+del a.engine.own["L:Y"], a.engine.own["L:X"]
+a.select("L:X", "low")
+a.mode.set("mouse"); a.set_mode(); spin()
+ck("both directions look", [a.mapping.get(c, {}).get("mode") for c in ("L:X", "L:Y")], ["mouse", "mouse"])
+ck("a stick has no throttle choice", (bool(a.modes["throttle"].winfo_manager()), bool(a.modes["mouse"].winfo_manager())), (False, True))
+engine, keys_ = a.engine, a.engine.sender
+engine.in_front = lambda: True
+real_perf, clock = m.time.perf_counter, [100.0]
+
+
+def look(x, y, front=True):
+    """How far the mouse moves in half a second."""
+    engine.in_front = lambda: front
+    L.axes["X"], L.axes["Y"], keys_.moved = x, y, [0, 0]
+    m.time.perf_counter = lambda: clock[0]
+    engine.tick()
+    keys_.moved = [0, 0]
+    for _ in range(50):
+        clock[0] += 0.01
+        engine.tick()
+    m.time.perf_counter = real_perf
+    return keys_.moved
+
+
+a.select("R:X")
+engine.start()
+ck("still in the middle", look(0.52, 0.49), [0, 0])
+right, left, up, down = look(1, 0.5), look(0, 0.5), look(0.5, 0), look(0.5, 1)
+ck("right goes right", right[0] > 600 and right[1] == 0)
+ck("left mirrors it", abs(left[0] + right[0]) <= 2)
+ck("forward looks up", up[1] < -600 and up[0] == 0)
+ck("back looks down", down[1] > 600)
+ck("a small push is slow", 0 < look(0.65, 0.5)[0] < right[0] / 4)
+a.engine.own["L:X"]["speed"] = 2.0
+ck("speed doubles it", abs(look(1, 0.5)[0] - 2 * right[0]) <= 3)
+a.engine.own["L:X"]["invert"] = True
+ck("reverse turns it round", look(1, 0.5)[0] < -600)
+ck("only while the game is in front", look(1, 0.5, front=False), [0, 0])
+engine.stop()
+ck("and not when stopped", look(1, 0.5), [0, 0])
+L.axes["X"] = L.axes["Y"] = 0.5
+
+# files
+fixed = m.clean_profile({"mapping": {"L:X": {"mode": "throttle", "low": {"key": "A"}}, "L:Z": {"mode": "mouse"}, "L:Rx": {"mode": "mouse", "speed": 99}}})[0]
+ck("a stick can't be a throttle", fixed["L:X"]["mode"], "two")
+ck("a lever can't look", fixed.get("L:Z", {}).get("mode") != "mouse")
+ck("speed stays sensible", fixed["L:Rx"]["speed"], 3.0)
 ck("no window errors", errors, [])
 a.close()
 shutil.rmtree(tmp)

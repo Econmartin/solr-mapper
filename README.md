@@ -14,16 +14,17 @@ Double-click `SolR-Mapper.bat`. It needs Windows and Python 3 with tkinter, and 
 ## The picture
 
 Bright orange is what you're pressing now, dark orange is what's set up, and white outlines what you're editing. The
-numbers match the ones printed on the Sol-R. A few buttons have no printed number: click one marked **?**, then press
-it on the stick, and the app remembers it. If a part lights up wrongly, select it and click **Picture wrong?**.
+numbers match the ones printed on the Sol-R. Some parts, such as the trigger, have no printed number. Choose
+**Manage > Teach the picture my buttons** and press each one when it asks. If a part lights up wrongly, select it and click **Picture wrong?**.
 
 ## What a control can do
 
 - **Press a game shortcut** or any key, for as long as it's held.
 - **Two actions, one each way**, for an axis: for example strafe left and strafe right.
+- **Look around**, for a stick or thumbstick: moves the view like a mouse. Click into space first, so the game holds
+  the mouse. In a menu it moves the pointer instead.
 - **Smooth throttle**, for a lever.
 - **Direct actions** that need no key: throttle presets, ship modules on/off by name, fleet calls and more.
-
 - **Swap mappings** from a stick button, without stopping.
 
 The throttle and direct actions go through the game's own external-programs link, GHOST PROTOCOL. Click
@@ -41,6 +42,12 @@ go, and the throttle waits until you move the lever.
 **Share** copies a mapping as a short code to paste in a chat, or saves it as a file. To add someone else's, copy
 their code and choose **Add from a copied code**, or open their file. The mapper stops when you add one, so you can
 look it over first. Game shortcuts follow each player's own keys.
+
+## Which stick steers
+
+EVE Frontier always steers with the right Sol-R stick by itself, and its **Stick layout: Swapped** setting doesn't
+change that. The mapping **Right flies, left looks** works with it. To steer with the left stick instead, turn off
+**Enable Gamepad** in the game and map everything on the right stick here.
 
 ## Files
 
