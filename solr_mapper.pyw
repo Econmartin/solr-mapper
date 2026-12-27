@@ -1055,6 +1055,9 @@ class App:
         self.engine.on_swap = self.swaps.append
         self.pick, self.capturing, self.messages = "L:X", False, []
         self.lesson = []        # parts the guided setup still has to ask for
+        self.steps = []         # what the guided setup has done, so Back can undo it: (part, what was pressed, the picture before)
+        self.held_from = None   # the press just used, ignored until it is let go: (stick, key)
+        self.note = ""          # why the last press wasn't used
         self.finding = None     # the part of the picture waiting for its button to be pressed
         self.moved = set()      # spare axes that turned out to do something
         self.pushed = {s: {} for s in sticks}
@@ -1123,7 +1126,7 @@ class App:
                                    ("Save to a file...", self.save_file), ("Add from a file...", self.open_file)))
         self._menu(head, "Manage", (("New, empty", self.new_mapping), ("New, copied from this one", lambda: self.new_mapping(copy=True)), None,
                                     ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping), None,
-                                    ("Teach the picture my buttons", self.teach)))
+                                    ("Teach the picture my buttons", self.teach), ("Reset the picture", self.reset_picture)))
         self.combo = ttk.Combobox(head, state="readonly", width=24, font=(BODY, 11))
         self.combo.pack(side="right", padx=(8, 0), ipady=3)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.use(self.combo.get()))
@@ -1183,8 +1186,31 @@ class App:
 
     def teach(self):
         """Asks for each part without a printed number, one after another."""
-        self.lesson = list(TEACH)
+        self.lesson, self.steps, self.note = list(TEACH), [], ""
         self.find_spot(self.lesson.pop(0), keep=True)
+
+    def skip_part(self):
+        self.steps.append((self.finding, None, dict(self.config["spots"])))
+        self.next_lesson()
+
+    def back(self):
+        """Undoes the last part and asks for it again."""
+        if self.steps and self.finding:
+            spot, _, before = self.steps.pop()
+            self.config["spots"] = before
+            self.store.save()
+            self.lesson.insert(0, self.finding)
+            self.note = ""
+            self.find_spot(spot, keep=True)
+            self.redraw()
+
+    def reset_picture(self):
+        """Forgets everything taught. Mappings aren't touched."""
+        self.config["spots"] = {}
+        self.store.save()
+        self.select(self.pick)
+        self.redraw()
+        self.tell("The picture is back to how it started. Your mappings haven't changed.")
 
     def next_lesson(self):
         if self.lesson:
@@ -1205,7 +1231,7 @@ class App:
         self.engine.stop()
         self.capturing, self.finding = False, spot
         if not keep:
-            self.lesson = []
+            self.lesson, self.steps, self.note = [], [], ""
         self.messages.clear()
         self.show()
 
@@ -1265,10 +1291,11 @@ class App:
         self.now.pack(fill="x", pady=(6, 6))
         bt = tk.Frame(left, bg=PANEL)
         bt.pack(fill="x")
+        self.back_button = ttk.Button(bt, text="Back", command=self.back)
         self.cap = ttk.Button(bt, text="Use a key I press", command=self.capture)
         self.cap.pack(side="left")
-        ttk.Button(bt, text="Clear", command=self.clear).pack(side="left", padx=8)
-        self.skip = ttk.Button(bt, text="Skip this one", command=self.next_lesson)
+        self.clear_button = ttk.Button(bt, text="Clear", command=self.clear)
+        self.skip = ttk.Button(bt, text="Skip this one", command=self.skip_part)
         self.quit_find = ttk.Button(bt, text="Stop (Esc)", command=self.stop_finding)
         self.fix = ttk.Button(bt, text="Picture wrong?", command=lambda: self.find_spot(self.spot_of(self.pick)))
         self.warn = self.label(left, "", fg=DIM, justify="left", wraplength=470)
@@ -1460,8 +1487,13 @@ class App:
         m = self.mapping.get(self.pick, {})
         self.title.config(text=f"Press: {SPOTS[self.finding][1]}" if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
         self.fix.pack_forget()
-        self.skip.pack_forget()
-        self.quit_find.pack_forget()
+        for b in (self.cap, self.clear_button, self.back_button, self.skip, self.quit_find):
+            b.pack_forget()
+        if not self.finding:    # these would change whatever was picked before
+            self.cap.pack(side="left")
+            self.clear_button.pack(side="left", padx=8)
+        elif self.steps:
+            self.back_button.pack(side="left", padx=(0, 8))
         if self.finding and (self.lesson or self.finding == TEACH[-1]):
             self.skip.pack(side="left", padx=(0, 8))
         if self.finding:
@@ -1497,7 +1529,7 @@ class App:
         else:
             text = f"Does: {self.action_name(m.get('press'))}" + self.advice(m.get("press"))
         self.now.config(text="Press the key you want now..." if self.capturing else
-                        "Press this on either stick now, and the picture will remember it."
+                        (self.note or "Press this on either stick now, and the picture will remember it.")
                         + (f" {len(self.lesson)} more after this." if self.lesson else "") if self.finding else text)
         keys = [chord(self.engine.key_for(a)) for x in self.mapping.values() for a in (x.get("low"), x.get("high"), x.get("press")) if a]
         mods, plain = {k for c in keys for k in c[:-1]}, any(len(c) == 1 and c[0] not in MODS for c in keys)
@@ -1509,6 +1541,8 @@ class App:
         self.show()
 
     def rename(self):
+        if self.finding:
+            return
         v = self.name_var.get().strip()
         if v:
             self.store.names[self.pick] = v
@@ -1562,6 +1596,9 @@ class App:
             self.change(lambda: self.mapping[self.pick].update(invert=at > 0.5))
 
     def assign(self, action):
+        if self.finding:
+            self.now.config(text="Click Stop first, then choose what this does.")
+            return
         if "swap" in action:
             if self.is_axis():
                 self.now.config(text="Choose a button or hat direction for swapping mappings.")
@@ -1749,11 +1786,23 @@ class App:
             self.settled = getattr(self, "settled", set()) | {side}
             self.last_axes[side] = dict(s.axes)
             return
+        if self.held_from and self.held_from[0] == side and self.held_from[1] not in now:
+            self.held_from = None
+        if self.finding and self.held_from:
+            return      # one squeeze can press several buttons, as a two-stage trigger does
         if self.finding:
             keys = sorted((n if isinstance(n, str) else f"B{n}") for n in new)
             keys = [k for k in keys if k[0] == "B"] or (keys if len(keys) == 1 else [])     # not between two hat directions
             if keys:
                 spot = self.finding
+                self.held_from = (side, int(keys[0][1:]) if keys[0][0] == "B" else keys[0])
+                used = next((s for s, k, _ in self.steps if k == keys[0]), None)
+                if used:
+                    self.note = f"That was the {SPOTS[used][1].lower()}, which is already done. Press the one named above, or click Skip or Back."
+                    self.show()
+                    return
+                self.steps.append((spot, keys[0], dict(self.config["spots"])))
+                self.note = ""
                 self.place(spot, keys[0])
                 self.store.save()
                 if self.lesson or spot == TEACH[-1] and self.skip.winfo_manager():

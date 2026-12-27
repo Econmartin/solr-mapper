@@ -127,6 +127,33 @@ L.buttons = frozenset({7}); spin(0.06)
 ck("later presses only select", (a.pick, a.config["spots"]), ("L:B7", kept))
 L.buttons = frozenset(); spin(0.06)
 
+# mistakes while teaching
+a.reset_picture(); spin()
+ck("reset puts the picture back", (a.config["spots"], a.spots["orange_left"]), ({}, "B35"))
+mapping_was = m.json.dumps(a.engine.own)
+
+
+def press(*n):
+    L.buttons = frozenset(n); spin(0.06)
+
+
+a.teach(); spin()
+a.assign({"key": "Q"})
+ck("choosing an action can't change what was picked before", m.json.dumps(a.engine.own), mapping_was)
+ck("Clear is out of the way", (bool(a.clear_button.winfo_manager()), bool(a.cap.winfo_manager())), (False, False))
+press(24); press(24, 25)
+ck("a two-stage trigger counts once", (a.spots["trigger"], a.finding), ("B24", m.TEACH[1]))
+press(); press(24); press()
+ck("the same button again isn't used", (a.spots["trigger"], a.spots["lever_left"], a.finding, "already done" in a.now["text"]), ("B24", None, "lever_left", True))
+press(26); press()
+ck("the right one carries on", (a.spots["lever_left"], a.finding), ("B26", "lever_right"))
+a.back(); spin()
+ck("Back undoes the last", (a.spots["lever_left"], a.finding, a.lesson[0]), (None, "lever_left", "lever_right"))
+a.skip_part(); a.back(); a.back(); spin()
+ck("Back works after a skip, to the start", (a.finding, a.spots["trigger"], len(a.lesson)), ("trigger", None, len(m.TEACH) - 1))
+a.stop_finding(); spin()
+ck("Clear comes back", bool(a.clear_button.winfo_manager()))
+
 # looking around
 a.engine.own["L:Y"] = {"mode": "two", "low": {"key": "W"}}
 a.select("L:X", "low")
