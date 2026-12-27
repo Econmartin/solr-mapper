@@ -7,9 +7,15 @@ profile for the left Sol-R stick, so without this its axes and buttons do nothin
 
 Double-click `SolR-Mapper.bat`. It needs Windows and Python 3 with tkinter, and nothing else to install.
 
-1. With the mapper stopped, move or press something on a stick to select it.
+1. With the mapper stopped, move or press something on a stick, or click it on the picture.
 2. Pick what it should do from the list, or click **Use a key I press**.
 3. Click **Start**, then click into the game. Keys are only sent while EVE Frontier is the window in front.
+
+## The picture
+
+Bright orange is what you're pressing now, dark orange is what's set up, and white outlines what you're editing. The
+numbers match the ones printed on the Sol-R. A few buttons have no printed number: click one marked **?**, then press
+it on the stick, and the app remembers it. If a part lights up wrongly, select it and click **Picture wrong?**.
 
 ## What a control can do
 

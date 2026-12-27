@@ -1,0 +1,121 @@
+{
+ "app": "solr-mapper",
+ "name": "Left hand flies",
+ "mapping": {
+  "L:X": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.yaw_left"
+   },
+   "high": {
+    "cmd": "frontier.navigation.yaw_right"
+   },
+   "level": 0.35
+  },
+  "L:Y": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.pitch_up"
+   },
+   "high": {
+    "cmd": "frontier.navigation.pitch_down"
+   },
+   "level": 0.35
+  },
+  "L:Rz": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.roll_left"
+   },
+   "high": {
+    "cmd": "frontier.navigation.roll_right"
+   },
+   "level": 0.35
+  },
+  "L:Rx": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.decrease_horizontal_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.increase_horizontal_strafe"
+   },
+   "level": 0.35
+  },
+  "L:Ry": {
+   "mode": "two",
+   "low": {
+    "cmd": "frontier.navigation.increase_vertical_strafe"
+   },
+   "high": {
+    "cmd": "frontier.navigation.decrease_vertical_strafe"
+   },
+   "level": 0.35
+  },
+  "L:Z": {
+   "mode": "throttle",
+   "invert": true
+  },
+  "L:B31": {
+   "press": {
+    "cmd": "frontier.navigation.brake"
+   }
+  },
+  "L:B35": {
+   "press": {
+    "cmd": "CmdLeap"
+   }
+  },
+  "L:B39": {
+   "press": {
+    "cmd": "CmdStopShip"
+   }
+  },
+  "L:B6": {
+   "press": {
+    "cmd": "frontier.navigation.toggle_aim_flight"
+   }
+  },
+  "L:B5": {
+   "press": {
+    "cmd": "OpenCreationIndustry"
+   }
+  },
+  "R:B40": {
+   "press": {
+    "cmd": "frontier.hud.camera.telescope"
+   }
+  },
+  "R:B41": {
+   "press": {
+    "cmd": "CmdZoomIn"
+   }
+  },
+  "R:B43": {
+   "press": {
+    "cmd": "CmdZoomOut"
+   }
+  },
+  "R:B42": {
+   "press": {
+    "cmd": "frontier.hud.next_target"
+   }
+  },
+  "R:B44": {
+   "press": {
+    "cmd": "frontier.hud.previous_target"
+   }
+  },
+  "R:B36": {
+   "press": {
+    "cmd": "toggle_auto_fire_skill_shot"
+   }
+  },
+  "R:B5": {
+   "press": {
+    "cmd": "frontier.hud.camera.reset"
+   }
+  }
+ },
+ "names": {}
+}

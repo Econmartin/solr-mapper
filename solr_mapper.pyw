@@ -22,6 +22,34 @@ AXES = ["X", "Y", "Z", "Rx", "Ry", "Rz", "Slider", "Dial"]
 AXIS_INDEX = {52: "X", 51: "Y", 50: "Z", 47: "Rx", 48: "Ry", 49: "Rz", 46: "Slider", 45: "Dial"}
 HATS = ["up", "right", "down", "left"]
 
+# Plain names. For an axis: its name, then its low end and its high end.
+AXIS_NAMES = {
+    "X": ("Stick tilt, left and right", "Tilt left", "Tilt right"),
+    "Y": ("Stick tilt, forward and back", "Tilt forward", "Tilt back"),
+    "Rz": ("Stick twist", "Twist left", "Twist right"),
+    "Rx": ("Thumbstick, left and right", "Thumbstick left", "Thumbstick right"),
+    "Ry": ("Thumbstick, up and down", "Thumbstick up", "Thumbstick down"),
+    "Z": ("Throttle lever", "Lever forward", "Lever back"),
+    "Slider": ("Spare axis 1", "One end", "Other end"),
+    "Dial": ("Spare axis 2", "One end", "Other end"),
+}
+# Every button on the picture: the number the stick sends, and its name. The numbers are the ones printed on the
+# Sol-R where it has them. None means the player shows the app which one it is, by pressing it once.
+SPOTS = {
+    "switch1_up": (1, "Switch 1 up"), "switch1_down": (2, "Switch 1 down"), "switch2_up": (3, "Switch 2 up"), "switch2_down": (4, "Switch 2 down"),
+    "switch3_up": (14, "Switch 3 up"), "switch3_down": (15, "Switch 3 down"), "switch4_up": (12, "Switch 4 up"), "switch4_down": (13, "Switch 4 down"),
+    "panel5": (5, "Left panel button"), "panel6": (6, "Left panel button"), "panel7": (7, "Left panel button"), "panel8": (8, "Left panel button"),
+    "panel16": (16, "Right panel button"), "panel17": (17, "Right panel button"), "panel18": (18, "Right panel button"), "panel19": (19, "Right panel button"),
+    "dial_a": (9, "Dial turn"), "dial_b": (10, "Dial turn"), "dial_press": (11, "Dial press"),
+    "select1": (20, "Selector position 1"), "select2": (21, "Selector position 2"), "select3": (22, "Selector position 3"), "select4": (23, "Selector position 4"),
+    "hat_press": (30, "Left hat press"), "thumb": (None, "Thumbstick press"), "orange_left": (35, "Left orange button"), "orange_right": (39, "Right orange button"),
+    "scroll_up": (37, "Scroll wheel up"), "scroll_press": (36, "Scroll wheel press"), "scroll_down": (38, "Scroll wheel down"),
+    "rhat_press": (40, "Right hat press"), "rhat_up": (41, "Right hat up"), "rhat_right": (42, "Right hat right"),
+    "rhat_down": (43, "Right hat down"), "rhat_left": (44, "Right hat left"),
+    "trigger": (31, "Trigger"), "lever_left": (32, "Front lever left"), "lever_right": (34, "Front lever right"), "pinky": (None, "Pinky button"),
+}
+SELECTOR = {"select1", "select2", "select3", "select4"}     # one of these is always on
+
 # ---------------------------------------------------------------- sticks
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -620,6 +648,7 @@ class Store:
         self.folder, self.dir = folder, os.path.join(folder, "mappings")
         self.settings = load_json(os.path.join(folder, "settings.json"), {})
         self.settings.setdefault("swap", {})
+        self.settings.setdefault("spots", {})   # buttons the player placed on the picture
         self.profiles = {}
         os.makedirs(self.dir, exist_ok=True)
         for f in os.listdir(self.dir):
@@ -752,6 +781,228 @@ CATEGORY = {"manual_flight": "Manual flight", "assisted_flight": "Assisted fligh
 EXTRA = [("Mouse: left click", {"key": "MOUSE1"}), ("Mouse: right click", {"key": "MOUSE2"}), ("Mouse: middle click", {"key": "MOUSE3"})]
 
 
+class Picture:
+    """A drawing of one stick. It shows what is pressed, and clicking a part selects it."""
+    W, H = 600, 560
+
+    def __init__(self, app, parent, side):
+        self.app, self.side, self.over, self.parts, self.s = app, side, None, [], 1
+        self.c = tk.Canvas(parent, width=690, height=644, bg=PANEL, highlightthickness=0)
+        self.c.bind("<Configure>", lambda e: self.draw())
+        self.c.bind("<Motion>", lambda e: self.hover())
+        self.c.bind("<Leave>", lambda e: setattr(self, "over", None))
+        self.c.bind("<Button-1>", lambda e: self.click())
+
+    # drawing, in the picture's own 600 by 560 units
+    def at(self, *xy):
+        return [v * self.s + (self.ox if i % 2 == 0 else self.oy) for i, v in enumerate(xy)]
+
+    def text(self, x, y, text, size=9, **k):
+        return self.c.create_text(*self.at(x, y), text=text, font=(BODY, max(6, round(size * self.s * 0.92))), **{"fill": DIM, **k})
+
+    def body(self, *xy, smooth=False, fill="#2b2925"):
+        self.c.create_polygon(*self.at(*xy), fill=fill, outline=LINE, width=2, smooth=smooth)
+
+    def part(self, what, shape, text="", tx=None, ty=None, size=9):
+        """Adds something you can press. what is a spot's name, a control such as 'Hat up', or (axis, end)."""
+        tag = f"part{len(self.parts)}"
+        self.c.itemconfig(shape, tags=(tag, "part"), width=2)
+        label = self.text(tx, ty, text, size, fill=TEXT, tags=(tag, "part")) if tx is not None else None
+        self.parts.append({"what": what, "shape": shape, "label": label, "look": None})
+
+    def box(self, what, x0, y0, x1, y1, text="", size=9):
+        self.part(what, self.c.create_rectangle(*self.at(x0, y0, x1, y1)), text, (x0 + x1) / 2, (y0 + y1) / 2, size)
+
+    def oval(self, what, x, y, r, text="", size=9):
+        self.part(what, self.c.create_oval(*self.at(x - r, y - r, x + r, y + r)), text, x, y, size)
+
+    def pad(self, x, y, r, up, right, down, left):
+        """Four wedges, one for each direction."""
+        for what, start, sign, dx, dy in ((up, 45, "\u25b2", 0, -1), (right, -45, "\u25b6", 1, 0), (down, 225, "\u25bc", 0, 1), (left, 135, "\u25c0", -1, 0)):
+            arc = self.c.create_arc(*self.at(x - r, y - r, x + r, y + r), start=start, extent=90, style="pieslice")
+            self.part(what, arc, sign, x + dx * r * 0.76, y + dy * r * 0.76, r * 0.2)
+
+    def draw(self):
+        c, w_, h_ = self.c, self.c.winfo_width(), self.c.winfo_height()
+        if w_ < 50:
+            return
+        self.s = min(w_ / self.W, h_ / self.H)
+        self.ox, self.oy = (w_ - self.W * self.s) / 2, (h_ - self.H * self.s) / 2
+        c.delete("all")
+        self.parts = []
+        # the base, the grip and its head
+        self.body(48, 312, 552, 312, 590, 350, 590, 470, 562, 500, 38, 500, 10, 470, 10, 350)
+        self.body(262, 168, 338, 168, 334, 322, 266, 322)
+        c.create_oval(*self.at(238, 300, 362, 340), fill="#2b2925", outline=LINE, width=2)
+        self.body(176, 8, 424, 8, 456, 40, 452, 96, 388, 178, 212, 178, 148, 96, 144, 40)
+        # on the head
+        self.pad(206, 62, 40, "Hat up", "Hat right", "Hat down", "Hat left")
+        self.oval("hat_press", 206, 62, 15)
+        self.pad(300, 58, 42, ("Ry", "low"), ("Rx", "high"), ("Ry", "high"), ("Rx", "low"))
+        self.oval("thumb", 300, 58, 17)
+        self.knob = self.parts[-1]
+        self.pad(394, 62, 40, "rhat_up", "rhat_right", "rhat_down", "rhat_left")
+        self.oval("rhat_press", 394, 62, 15)
+        self.oval("orange_left", 240, 130, 17, "35")
+        self.oval("orange_right", 360, 130, 17, "39")
+        self.box("scroll_up", 282, 106, 318, 126, "\u25b2")
+        self.box("scroll_press", 282, 128, 318, 148, "36", 8)
+        self.box("scroll_down", 282, 150, 318, 170, "\u25bc")
+        # the front of the grip, which the picture can't show
+        self.text(70, 16, "FRONT OF THE GRIP", 8)
+        self.box("lever_left", 12, 28, 68, 54, "\u25c0 Lever", 8)
+        self.box("lever_right", 72, 28, 128, 54, "Lever \u25b6", 8)
+        self.box("trigger", 12, 60, 128, 98, "Trigger")
+        self.box("pinky", 12, 104, 128, 130, "Pinky button", 8)
+        # the whole stick
+        self.text(528, 16, "TILT THE STICK", 8)
+        self.pad(528, 82, 56, ("Y", "low"), ("X", "high"), ("Y", "high"), ("X", "low"))
+        self.dot = c.create_oval(0, 0, 1, 1, fill=TEXT, outline=BG, state="disabled")
+        self.box(("Rz", "low"), 466, 154, 526, 182, "\u25c0 Twist", 8)
+        self.box(("Rz", "high"), 530, 154, 590, 182, "Twist \u25b6", 8)
+        self.twist = c.create_line(0, 0, 1, 1, fill=TEXT, width=3, state="disabled")
+        # switches and buttons on the base
+        for x, name, up, down in ((30, "switch1", 1, 2), (98, "switch2", 3, 4), (446, "switch3", 14, 15), (514, "switch4", 12, 13)):
+            self.box(name + "_up", x, 324, x + 56, 344, f"\u25b2 {up}", 8)
+            self.box(name + "_down", x, 346, x + 56, 366, f"\u25bc {down}", 8)
+        for n, x, y in ((5, 30, 376), (6, 98, 376), (7, 30, 404), (8, 98, 404), (17, 446, 376), (16, 514, 376), (19, 446, 404), (18, 514, 404)):
+            self.box(f"panel{n}", x, y, x + 56, y + 24, str(n))
+        self.box("dial_a", 30, 440, 66, 476, "9")
+        self.oval("dial_press", 92, 458, 20, "11")
+        self.box("dial_b", 118, 440, 154, 476, "10")
+        for i, x in enumerate((446, 478, 510, 542)):
+            self.box(f"select{i + 1}", x, 444, x + 28, 472, str(20 + i))
+        # the throttle lever
+        self.part(("Z", None), c.create_rectangle(*self.at(252, 350, 348, 490)))
+        self.lever = c.create_rectangle(0, 0, 1, 1, fill=LIVE, outline="", state="disabled")
+        self.lever_text = self.text(300, 362, "", 9, fill=TEXT, state="disabled")
+        self.lists = [self.text(x, 188, "", 7, anchor="nw", fill=DIM, justify="left") for x in (12, 350)]
+        self.info = self.text(300, 514, "", 10, fill=TEXT, width=580 * self.s)
+        # anything the picture has no place for
+        chips = [f"B{n}" for n in range(1, NBUTTONS + 1) if n not in self.app.spots.values()]
+        chips += [(a, None) for a in ("Slider", "Dial") if a in self.app.moved or f"{self.side}:{a}" in self.app.mapping]
+        if chips:
+            self.text(8, 544, "Not placed:", 8, anchor="w")
+        for i, what in enumerate(chips[:14]):
+            self.box(what, 96 + i * 36, 532, 128 + i * 36, 556, what[1:] if isinstance(what, str) else what[0], 8)
+        self.update()
+
+    # what each part means
+    def control(self, what):
+        """(control, end) for a part; the control is None for a button nobody has placed yet."""
+        if isinstance(what, tuple):
+            return f"{self.side}:{what[0]}", what[1]
+        if what in SPOTS:
+            n = self.app.spots.get(what)
+            return (f"{self.side}:B{n}" if n else None), None
+        return f"{self.side}:{what}", None
+
+    def pressed(self, what):
+        s = self.app.sticks[self.side]
+        if isinstance(what, tuple):
+            return what[1] is not None and s.connected and (s.axes[what[0]] < 0.33 if what[1] == "low" else s.axes[what[0]] > 0.67)
+        if what in SPOTS:
+            return self.app.spots.get(what) in s.buttons
+        return what[4:] in s.hat_directions() if what.startswith("Hat") else int(what[1:]) in s.buttons
+
+    def is_set(self, control, end):
+        m = self.app.mapping.get(control, {})
+        return bool(m) and (end is None or (m.get("mode") == "two" and bool(m.get(end))))
+
+    def update(self):
+        if not self.parts:
+            return
+        app, c, live = self.app, self.c, None
+        for p in self.parts:
+            control, end = self.control(p["what"])
+            on = self.pressed(p["what"])
+            picked = control == app.pick and end in (None, app.slot_var.get()) or (control is None and app.finding == p["what"])
+            fill = LIVE if on else MAPPED if self.is_set(control, end) else TILE
+            look = (fill, BG if on else TEXT, PICK if picked else LIVE if p is self.over else LINE, control is None)
+            if on and p["what"] not in SELECTOR:
+                live = p
+            if p["look"] != look:
+                p["look"] = look
+                c.itemconfig(p["shape"], fill=look[0], outline=look[2])
+                if picked:
+                    c.tag_raise(p["shape"])
+                    if p["label"]:
+                        c.tag_raise(p["label"])
+                if p["label"]:
+                    c.itemconfig(p["label"], fill=look[1])
+                if p["what"] in ("thumb", "hat_press", "rhat_press"):
+                    c.itemconfig(p["label"], text="?" if control is None else "")
+        a = app.sticks[self.side].axes
+        x, y = 300 + (a["Rx"] - 0.5) * 34, 58 + (a["Ry"] - 0.5) * 34
+        c.coords(self.knob["shape"], *self.at(x - 17, y - 17, x + 17, y + 17))
+        c.coords(self.knob["label"], *self.at(x, y))
+        for i in (self.knob["shape"], self.knob["label"]):
+            c.tag_raise(i)
+        x, y = 528 + (a["X"] - 0.5) * 76, 82 + (a["Y"] - 0.5) * 76
+        c.coords(self.dot, *self.at(x - 7, y - 7, x + 7, y + 7))
+        c.tag_raise(self.dot)
+        x = 466 + a["Rz"] * 124
+        c.coords(self.twist, *self.at(x, 150, x, 186))
+        c.tag_raise(self.twist)
+        y = 376 + a["Z"] * 92
+        c.coords(self.lever, *self.at(260, y, 340, y + 16))
+        z = f"{self.side}:Z"
+        m = app.mapping.get(z, {})
+        c.tag_raise(self.lever)
+        c.tag_raise(self.lever_text)
+        c.itemconfig(self.lever_text, text=f"Throttle {app.engine.throttle_value(z):.0%}" if m.get("mode") == "throttle" else "Lever")
+        self.show_lists()
+        show = self.over or live
+        c.itemconfig(self.info, text=self.describe(show["what"]) if show else "Press something on the stick, or click it here", fill=TEXT if show else DIM)
+
+    def show_lists(self):
+        """What this stick does, written beside the grip."""
+        app, lines = self.app, []
+        short = lambda a: app.engine.label(a) if len(app.engine.label(a)) < 22 else app.engine.label(a)[:20] + "..."
+        for a, (_, low, high) in AXIS_NAMES.items():
+            m = app.mapping.get(f"{self.side}:{a}", {})
+            if m.get("mode") == "throttle":
+                lines.append("Lever: Throttle" if a == "Z" else f"{AXIS_NAMES[a][0]}: Throttle")
+            elif m.get("mode") == "two":
+                lines += [f"{name}: {short(m[end])}" for end, name in (("low", low), ("high", high)) if m.get(end)]
+        rest = [c for c in app.mapping if c[0] == self.side and c[2:] not in AXES]
+        for control in sorted(rest, key=lambda c: (c[2] == "B", int(c[3:]) if c[2] == "B" else 0)):
+            spot = app.spot_of(control)
+            name = SPOTS[spot][1] if spot and not spot.startswith("panel") else app.control_name(control).split(": ")[-1].replace("Left panel button", "Button").replace("Right panel button", "Button")
+            lines.append(f"{name}: {short(app.mapping[control].get('press'))}" if app.mapping[control].get("press") else name)
+        if len(lines) > 16:
+            lines[15:] = [f"and {len(lines) - 15} more"]
+        for item, part in zip(self.lists, (lines[:8], lines[8:])):
+            self.c.itemconfig(item, text="\n".join(part))
+
+    def describe(self, what):
+        control, end = self.control(what)
+        if control is None:
+            return f"{SPOTS[what][1]}: click here, then press it on the stick"
+        m = self.app.mapping.get(control, {})
+        if end:
+            name, does = AXIS_NAMES[what[0]][1 if end == "low" else 2], m.get(end) if m.get("mode") == "two" else None
+            return f"{name}: {self.app.action_name(does)}"
+        return f"{self.app.control_name(control)}: {self.app.summary(control) or 'nothing'}"
+
+    def under(self):
+        tags = self.c.gettags("current")
+        return next((self.parts[int(g[4:])] for g in tags if g.startswith("part") and g[4:].isdigit()), None)
+
+    def hover(self):
+        self.over = self.under()
+        self.c.config(cursor="hand2" if self.over else "")
+
+    def click(self):
+        p = self.under()
+        if p:
+            control, end = self.control(p["what"])
+            if control is None:
+                self.app.find_spot(p["what"], self.side)
+            else:
+                self.app.select(control, end)
+
+
 class App:
     def __init__(self, root, sticks, sender, game, keys, store):
         self.root, self.sticks, self.game, self.store, self.config = root, sticks, game, store, store.settings
@@ -759,12 +1010,19 @@ class App:
         self.engine.shared = store.settings["swap"]
         self.swaps = collections.deque()
         self.engine.on_swap = self.swaps.append
-        self.pick, self.slot, self.capturing, self.messages = "L:X", "low", False, []
+        self.pick, self.capturing, self.messages = "L:X", False, []
+        self.finding = None     # the part of the picture waiting for its button to be pressed
+        self.moved = set()      # spare axes that turned out to do something
+        self.pushed = {s: {} for s in sticks}
         self.last_axes = {s: dict(sticks[s].axes) for s in sticks}
         self.last_buttons = {s: frozenset() for s in sticks}
         root.title(TITLE)
         root.configure(bg=BG)
-        root.minsize(1080, 760)
+        root.minsize(1080, 820)
+        try:
+            root.iconbitmap(default=os.path.join(HERE, "solr-mapper.ico"))
+        except tk.TclError:     # only the icon is missing
+            pass
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._style()
         self._build()
@@ -843,11 +1101,14 @@ class App:
         self.edit.pack(side="bottom", fill="both", padx=16, pady=(8, 16))
         mid = tk.Frame(self.root, bg=BG)
         mid.pack(fill="both", expand=True, padx=16)
-        self.tiles, self.bars, self.heads = {}, {}, {}
+        self.pictures, self.heads = {}, {}
         for col, side in enumerate("LR"):
             mid.columnconfigure(col, weight=1, uniform="s")
+            mid.rowconfigure(0, weight=1)
             self._stick(mid, side).grid(row=0, column=col, sticky="nsew", padx=(0, 6) if col == 0 else (6, 0))
         self._editor()
+        for p in self.pictures.values():
+            p.draw()
 
     def _menu(self, parent, text, items):
         b = ttk.Menubutton(parent, text=text)
@@ -861,23 +1122,36 @@ class App:
         f = self.panel(parent)
         self.heads[side] = self.label(f, NAMES[side], font=(MONO, 11))
         self.heads[side].pack(fill="x", padx=12, pady=(10, 4))
-        for a in AXES:
-            c = tk.Canvas(f, height=24, bg=PANEL, highlightthickness=0, cursor="hand2")
-            c.pack(fill="x", padx=12, pady=1)
-            c.bind("<Button-1>", lambda e, k=f"{side}:{a}": self.select(k))
-            self.bars[f"{side}:{a}"] = c
-        g = tk.Frame(f, bg=PANEL)
-        g.pack(fill="x", padx=12, pady=(8, 12))
-        names = [(f"B{i}", str(i)) for i in range(1, NBUTTONS + 1)] + [("Hat " + d, "Hat " + d) for d in HATS]
-        for n, (key, text) in enumerate(names):
-            t = tk.Label(g, text=text, bg=TILE, fg=TEXT, font=(BODY, 9), height=1, cursor="hand2", highlightthickness=2, highlightbackground=PANEL)
-            row, colm = (n // 11, n % 11) if n < NBUTTONS else (4, (n - NBUTTONS) * 2)
-            t.grid(row=row, column=colm, columnspan=1 if n < NBUTTONS else 2, sticky="nsew", ipady=3)
-            t.bind("<Button-1>", lambda e, k=f"{side}:{key}": self.select(k))
-            self.tiles[f"{side}:{key}"] = t
-        for i in range(11):
-            g.columnconfigure(i, weight=1, uniform="b")
+        self.pictures[side] = Picture(self, f, side)
+        self.pictures[side].c.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         return f
+
+    @property
+    def spots(self):
+        """Which button number each part of the picture is."""
+        mine = self.config["spots"]
+        return {s: mine.get(s, d[0]) for s, d in SPOTS.items()}
+
+    def redraw(self):
+        for p in self.pictures.values():
+            p.draw()
+
+    def find_spot(self, spot, side=None):
+        """Waits for the player to press the real button for a part of the picture."""
+        self.engine.stop()
+        self.capturing, self.finding = False, spot
+        self.messages.clear()
+        self.show()
+
+    def place(self, spot, number):
+        """Links a part of the picture to a button. Whatever had that button gets this part's old one."""
+        spots = self.spots
+        old, other = spots[spot], next((s for s, n in spots.items() if n == number and s != spot), None)
+        self.config["spots"][spot] = number
+        if other:
+            self.config["spots"][other] = old
+        self.finding = None
+        self.redraw()
 
     def _editor(self):
         e = self.edit
@@ -896,7 +1170,7 @@ class App:
         self.mode = tk.StringVar(value="none")
         r = tk.Frame(self.axis_box, bg=PANEL)
         r.pack(fill="x")
-        for v, t in (("none", "Not used"), ("two", "Two actions, one each way"), ("throttle", "Smooth throttle")):
+        for v, t in (("none", "Not used"), ("two", "An action each way"), ("throttle", "Smooth throttle")):
             ttk.Radiobutton(r, text=t, value=v, variable=self.mode, command=self.set_mode).pack(side="left", padx=(0, 14))
         self.two_box = tk.Frame(self.axis_box, bg=PANEL)
         self.slot_var = tk.StringVar(value="low")
@@ -921,6 +1195,7 @@ class App:
         self.cap = ttk.Button(bt, text="Use a key I press", command=self.capture)
         self.cap.pack(side="left")
         ttk.Button(bt, text="Clear", command=self.clear).pack(side="left", padx=8)
+        self.fix = ttk.Button(bt, text="Picture wrong?", command=lambda: self.find_spot(self.spot_of(self.pick)))
         self.warn = self.label(left, "", fg=DIM, justify="left", wraplength=470)
         self.warn.pack(fill="x", pady=(8, 0))
 
@@ -1043,8 +1318,18 @@ class App:
     def control_name(self, control):
         name = self.store.names.get(control)
         c = control[2:]
-        base = f"Button {c[1:]}" if c[0] == "B" else c if c.startswith("Hat") else f"{c} axis"
-        return f"{name} ({base})" if name else base
+        if c in AXES:
+            base = AXIS_NAMES[c][0]
+        elif c.startswith("Hat"):
+            base = "Left hat " + c[4:]
+        else:
+            spot = self.spot_of(control)
+            base = f"{SPOTS[spot][1]} ({c[1:]})" if spot else f"Button {c[1:]}"
+        return f"{name}: {base}" if name else base
+
+    def spot_of(self, control):
+        """The part of the picture a button control is, if it has been placed."""
+        return next((s for s, n in self.spots.items() if control[2:] == f"B{n}"), None)
 
     def action_name(self, action):
         if not action:
@@ -1081,9 +1366,11 @@ class App:
         return short(m.get("press"))
 
     # ---- editing
-    def select(self, control):
+    def select(self, control, end=None):
         self.pick = control
-        self.capturing = False
+        if end:
+            self.slot_var.set(end)
+        self.capturing, self.finding = False, None
         self.messages.clear()
         self.show()
 
@@ -1092,7 +1379,10 @@ class App:
 
     def show(self):
         m = self.mapping.get(self.pick, {})
-        self.title.config(text=f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
+        self.title.config(text=SPOTS[self.finding][1] if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
+        self.fix.pack_forget()
+        if self.spot_of(self.pick) and not self.finding:
+            self.fix.pack(side="left")
         if self.name_var.get() != self.store.names.get(self.pick, ""):
             self.name_var.set(self.store.names.get(self.pick, ""))
         for f in (self.axis_box, self.two_box, self.thr_box):
@@ -1103,17 +1393,19 @@ class App:
             self.axis_box.pack(fill="x", pady=(4, 0), before=self.now)
             if mode == "two":
                 self.two_box.pack(fill="x", pady=(4, 0))
-                for s, t in (("low", "Left end of the bar"), ("high", "Right end of the bar")):
+                for s, t in zip(("low", "high"), AXIS_NAMES[self.pick[2:]][1:]):
                     self.slot_buttons[s].config(text=f"{t}: {self.action_name(m.get(s))}")
                 self.level.set(round(m.get("level", 0.35) * 100))
             elif mode == "throttle":
                 self.thr_box.pack(fill="x", pady=(4, 0))
             end = m.get(self.slot_var.get())
-            text = {"none": "Choose what this axis should do.", "two": "Pick an end above, then choose its action from the list." + self.advice(end),
+            way = AXIS_NAMES[self.pick[2:]][1 if self.slot_var.get() == "low" else 2]
+            text = {"none": f"{way}: choose an action from the list.", "two": f"{way}: {self.action_name(end)}" + self.advice(end),
                     "throttle": "The lever sets your speed through the game link. It waits until you move it."}[mode]
         else:
             text = f"Does: {self.action_name(m.get('press'))}" + self.advice(m.get("press"))
-        self.now.config(text="Press the key you want now..." if self.capturing else text)
+        self.now.config(text="Press the key you want now..." if self.capturing else
+                        "Press this on either stick now, and the picture will remember it." if self.finding else text)
         keys = [chord(self.engine.key_for(a)) for x in self.mapping.values() for a in (x.get("low"), x.get("high"), x.get("press")) if a]
         mods, plain = {k for c in keys for k in c[:-1]}, any(len(c) == 1 and c[0] not in MODS for c in keys)
         self.warn.config(text=f"Some of your actions hold {' and '.join(sorted(mods))}, which changes what your other keys do while it's held. "
@@ -1145,6 +1437,8 @@ class App:
             old = self.engine.own.pop(self.pick, {})
             if self.mode.get() != "none":
                 self.engine.own[self.pick] = {**old, "mode": self.mode.get()}
+                if self.mode.get() == "throttle" and self.pick[2:] == "Z":
+                    self.engine.own[self.pick].setdefault("invert", True)   # the Sol-R's lever is at zero when it's back
         self.change(go)
 
     def set_level(self, v):
@@ -1171,10 +1465,13 @@ class App:
                 self.config["swap"].pop(self.pick, None)
                 self.engine.own[self.pick] = {"press": action}
             self.change(go)
-        elif self.mapping.get(self.pick, {}).get("mode") == "two":
-            self.change(lambda: self.mapping[self.pick].update({self.slot_var.get(): action}))
+        elif self.mapping.get(self.pick, {}).get("mode") == "throttle":
+            self.now.config(text="This is your throttle. Choose \"An action each way\" first if you want to change that.")
         else:
-            self.now.config(text="Choose \"Two actions, one each way\" first.")
+            def go():
+                m = self.engine.own.setdefault(self.pick, {"mode": "two", "level": 0.35})
+                m[self.slot_var.get()] = action
+            self.change(go)
 
     def clear(self):
         def go():
@@ -1326,15 +1623,9 @@ class App:
             self.link.state(["!disabled"])
         for side, s in self.sticks.items():
             self.heads[side].config(text=NAMES[side].upper() + ("" if s.connected else ": NOT CONNECTED"), fg=TEXT if s.connected else LIVE)
-            hats = s.hat_directions()
-            for i in range(1, NBUTTONS + 1):
-                self._tile(f"{side}:B{i}", i in s.buttons)
-            for d in HATS:
-                self._tile(f"{side}:Hat {d}", d in hats)
-            for a in AXES:
-                self._bar(f"{side}:{a}", s.axes[a])
             if not run and not self.capturing:
-                self._follow(side, s, hats)
+                self._follow(side, s, s.hat_directions())
+            self.pictures[side].update()
         if self.is_axis() and self.mapping.get(self.pick, {}).get("mode") == "throttle":
             self.thr_text.config(text=f"The lever is at {self.engine.throttle_value(self.pick):.0%} throttle." if "invert" in self.mapping[self.pick]
                                  else "Pull the lever all the way back, then click the button. It stays off until you do.")
@@ -1351,38 +1642,33 @@ class App:
             self.settled = getattr(self, "settled", set()) | {side}
             self.last_axes[side] = dict(s.axes)
             return
+        if self.finding:
+            number = next((n for n in new if isinstance(n, int)), None)
+            if number:
+                spot = self.finding
+                self.place(spot, number)
+                self.select(f"{side}:B{number}")
+                self.save()
+                self.tell(f"Got it: {SPOTS[spot][1]} is button {number}.")
+            return
         if new:
             n = next(iter(new))
             self.select(f"{side}:{n if isinstance(n, str) else f'B{n}'}")
         for a, v in s.axes.items():
-            if abs(v - self.last_axes[side][a]) > 0.3:
+            far = abs(v - self.last_axes[side][a]) > 0.3
+            if far:
                 self.last_axes[side][a] = v
-                if self.pick != f"{side}:{a}":
+            if a in ("Slider", "Dial") and far and a not in self.moved:
+                self.moved.add(a)
+                self.redraw()
+            if a == "Z" or a in ("Slider", "Dial"):
+                if far and self.pick != f"{side}:{a}":
                     self.select(f"{side}:{a}")
-
-    def _tile(self, key, live):
-        look = (LIVE if live else MAPPED if key in self.mapping else TILE, BG if live else TEXT, PICK if key == self.pick else PANEL)
-        t = self.tiles[key]
-        if getattr(t, "look", None) != look:
-            t.look = look
-            t.config(bg=look[0], fg=look[1], highlightbackground=look[2])
-
-    def _bar(self, key, v):
-        c = self.bars[key]
-        wide = max(c.winfo_width(), 100)
-        text = f"{self.control_name(key)}" + (f":  {self.summary(key)}" if key in self.mapping else "")
-        look = (round(v, 3), wide, text, key == self.pick, key in self.mapping)
-        if getattr(c, "look", None) == look:
-            return
-        c.look = look
-        c.delete("all")
-        c.create_rectangle(1, 1, wide - 2, 22, fill=TILE, outline=PICK if look[3] else TILE)
-        mid, x = wide / 2, 2 + v * (wide - 5)
-        m = self.mapping.get(key, {})
-        start = mid if m.get("mode") != "throttle" else wide - 3 if m.get("invert") else 2
-        c.create_rectangle(start, 3, x, 21, fill=MAPPED if look[4] else LINE, outline="")
-        c.create_line(x, 2, x, 22, fill=LIVE, width=2)
-        c.create_text(8, 12, text=text, fill=TEXT, anchor="w", font=(BODY, 9))
+                continue
+            end = "low" if v < 0.25 else "high" if v > 0.75 else None
+            if end and end != self.pushed[side].get(a):
+                self.select(f"{side}:{a}", end)
+            self.pushed[side][a] = end
 
     def close(self):
         self.engine.stop()
@@ -1392,6 +1678,7 @@ class App:
 def main():
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SolRMapper")     # its own taskbar button, not Python's
     except (AttributeError, OSError):
         pass
     if u32.FindWindowW(None, TITLE):    # two copies would press everything twice
