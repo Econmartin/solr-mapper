@@ -118,6 +118,14 @@ ck("then the last", a.finding, m.TEACH[-1])
 a.next_lesson(); spin()
 ck("skipping the last one ends it", (a.finding, a.lesson), (None, []))
 ck("nothing ends up on two parts", len([k for k in a.spots.values() if k]), len({k for k in a.spots.values() if k}))
+kept = dict(a.config["spots"])
+a.teach(); spin()
+ck("there is a way out", bool(a.quit_find.winfo_manager()))
+a.stop_finding(); spin()
+ck("stopping ends it and keeps the rest", (a.finding, a.lesson, a.config["spots"], bool(a.quit_find.winfo_manager())), (None, [], kept, False))
+L.buttons = frozenset({7}); spin(0.06)
+ck("later presses only select", (a.pick, a.config["spots"]), ("L:B7", kept))
+L.buttons = frozenset(); spin(0.06)
 
 # looking around
 a.engine.own["L:Y"] = {"mode": "two", "low": {"key": "W"}}

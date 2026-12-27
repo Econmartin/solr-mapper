@@ -1194,6 +1194,12 @@ class App:
             self.show()
             self.tell("All done. The picture now matches your sticks.")
 
+    def stop_finding(self):
+        """Leaves the guided setup. Parts already pressed stay as they are."""
+        if self.finding:
+            self.select(self.pick)
+            self.tell("Stopped. The parts you pressed are saved.")
+
     def find_spot(self, spot, side=None, keep=False):
         """Waits for the player to press the real button for a part of the picture."""
         self.engine.stop()
@@ -1263,6 +1269,7 @@ class App:
         self.cap.pack(side="left")
         ttk.Button(bt, text="Clear", command=self.clear).pack(side="left", padx=8)
         self.skip = ttk.Button(bt, text="Skip this one", command=self.next_lesson)
+        self.quit_find = ttk.Button(bt, text="Stop (Esc)", command=self.stop_finding)
         self.fix = ttk.Button(bt, text="Picture wrong?", command=lambda: self.find_spot(self.spot_of(self.pick)))
         self.warn = self.label(left, "", fg=DIM, justify="left", wraplength=470)
         self.warn.pack(fill="x", pady=(8, 0))
@@ -1284,6 +1291,7 @@ class App:
         sb.pack(side="right", fill="y")
         self.list.bind("<<ListboxSelect>>", self.choose)
         self.root.bind("<KeyPress>", self.key_down, add=True)
+        self.root.bind("<Escape>", lambda ev: self.stop_finding(), add=True)
         self.fill()
 
     # ---- your mappings
@@ -1453,8 +1461,11 @@ class App:
         self.title.config(text=f"Press: {SPOTS[self.finding][1]}" if self.finding else f"{NAMES[self.pick[0]]}: {self.control_name(self.pick)}")
         self.fix.pack_forget()
         self.skip.pack_forget()
+        self.quit_find.pack_forget()
         if self.finding and (self.lesson or self.finding == TEACH[-1]):
-            self.skip.pack(side="left")
+            self.skip.pack(side="left", padx=(0, 8))
+        if self.finding:
+            self.quit_find.pack(side="left")
         if self.spot_of(self.pick) and not self.finding:
             self.fix.pack(side="left")
         if self.name_var.get() != self.store.names.get(self.pick, ""):
