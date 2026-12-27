@@ -17,7 +17,7 @@ This is a fan project, not made or endorsed by CCP or Thrustmaster.
 - **Any game shortcut or key** on any button, hat, tilt, twist or thumbstick.
 - **Smooth throttle** from the lever.
 - **Look around** with a stick or thumbstick, with its own speed.
-- **Ship modules by name** and throttle presets, with no key needed.
+- **Ship modules by name**, ship power and throttle presets, with no key needed.
 - **Several mappings**, and a stick button to swap between them while you fly.
 - **Share a mapping** as a short code to paste in a chat.
 - **Works alongside your keyboard and mouse**, and only while EVE Frontier is the window in front.
@@ -60,6 +60,9 @@ Tilts, twists, thumbsticks and levers can do one of these:
 - **To steer with the left stick**, turn off **Enable Gamepad** in the game, then map everything on the right stick here.
 - **Actions marked "Needs a key set in the game"** have no shortcut yet. Give them one in the game's settings, then click
   **Refresh from game**.
+- **Ship power** has no shortcut in the game, but you'll find it here under **Direct**. Turning it off takes a one-second
+  hold, so a bumped button can't cut it. After turning it on, check your modules: some may need switching on again,
+  starting with the generator.
 - **ALT clashes.** Strafe and roll use ALT by default, which changes what other held keys do. If two controls get in each
   other's way, give those actions a single key in the game.
 

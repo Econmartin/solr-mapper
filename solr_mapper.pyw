@@ -279,11 +279,16 @@ DIRECT.update({
     "reverse": ("Full reverse", "set_throttle", {"fraction": -0.25}),
     "assisted": ("Switch to assisted flight", "set_flight_mode", {"assisted": True}),
     "manual": ("Switch to manual flight", "set_flight_mode", {"assisted": False}),
+    "power": ("Ship power on/off (hold for off)", "set_ship_power", None),
+    "power_on": ("Ship power on", "set_ship_power", {"on": True}),
+    "power_off": ("Ship power off (hold)", "set_ship_power", {"on": False}),
     "stack": ("Stack everything in cargo", "stack_all", {}),
     "lenses": ("Swap worn lenses for fresher ones", "swap_worn_charges", None),
     "space": ("Back to the flight view", "open_view", {"view": "inflight"}),
     "combatlog": ("Open the combat log", "open_view", {"view": "character_sheet", "tab": "combat_log"}),
 })
+CUTS_POWER = ("power", "power_off")
+POWER_HOLD = 1.0    # seconds a button must be held to cut the power, so a bump can't
 BASIC = ("set_throttle", "set_flight_mode")     # these work without the extra permissions
 
 
@@ -295,6 +300,7 @@ class Game:
         self.connected = False
         self.character = None
         self._want = self._sent = None
+        self._was_powered = None    # whether the ship had power when a power on/off button went down
         self._todo = collections.deque()
         self._wake = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
@@ -356,6 +362,8 @@ class Game:
         if "cmd" in action:
             self.call("press_key", name=action["cmd"])
             return "done"
+        if action["link"] == "power":
+            return self._flip_power(action.get("held"))
         _, command, arguments = DIRECT[action["link"]]
         if command == "swap_worn_charges":
             racks = [(m, a) for m in self.modules() for a in m["abilities"] if command in a["commands"]]
@@ -369,6 +377,23 @@ class Game:
             if command == "set_throttle":
                 self._sent = None
         return "done"
+
+    def _flip_power(self, held):
+        """A press turns the power on. Only holding on turns it off, and never in the press that turned it on."""
+        if held:
+            was, self._was_powered = self._was_powered, None
+            if was is None:
+                raise RuntimeError("couldn't tell if it was on, so nothing was turned off")
+            if not was:
+                return "on"
+            self.call("set_ship_power", on=False)
+            return "off"
+        self._was_powered = None
+        self._was_powered = self.call("list_abilities")["ship_powered"]
+        if self._was_powered:
+            return "keep holding to turn it off"
+        self.call("set_ship_power", on=True)
+        return "on"
 
     def _loop(self):
         while True:
@@ -425,6 +450,7 @@ class Engine:
         self.waiting = set()    # pushed since before the start, so ignored until let go
         self.start_at = {}      # where each throttle lever was at the start
         self.lever = {}         # the last throttle each lever asked for
+        self.pressed_at = {}    # when each button that can cut the power went down
         self.look_at, self.look_rest = 0.0, [0.0, 0.0]
         self.lock = threading.Lock()
 
@@ -527,11 +553,15 @@ class Engine:
             self.waiting &= on
             fresh, self.active = on - self.active, on
             want = []
+            self.pressed_at = {k: t for k, t in self.pressed_at.items() if k in on - self.waiting}
             for control, slot in sorted(on - self.waiting):
                 action = self.mapping[control].get(slot)
                 if action and "swap" in action:
                     if (control, slot) in fresh:
                         self.on_swap(action)
+                    continue
+                if action and action.get("link") in CUTS_POWER:
+                    self._power(action, (control, slot), (control, slot) in fresh)
                     continue
                 if self.by_link(action):
                     if (control, slot) in fresh:
@@ -560,6 +590,17 @@ class Engine:
                     if last is None or abs(v - last) >= 0.015 or (v != last and v in (0.0, 1.0)):
                         self.lever[control] = v
                         self.game.throttle(v)
+
+    def _power(self, action, where, fresh):
+        """Cutting the power takes a long press. The on/off action also asks at once, to turn it on."""
+        now = time.perf_counter()
+        if fresh:
+            self.pressed_at[where] = now
+            if action["link"] == "power":
+                self.game.do(action, self.label(action))
+        elif now - self.pressed_at.get(where, now) >= POWER_HOLD:
+            del self.pressed_at[where]
+            self.game.do({**action, "held": True}, self.label(action))
 
     def _look(self):
         """Moves the mouse for the axes set to look around: the further they're pushed, the faster."""

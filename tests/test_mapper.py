@@ -42,6 +42,19 @@ mp['L:B7']={'press':{'link':'throttle100'}}; mp['L:B8']={'press':{'module':'Disp
 L.buttons=frozenset({7}); ck('direct action sends no key',T(),[]); T(); T(); ck('direct action once per press',g.d,['Throttle to 100%']); ck('lever does not undo the preset',g.t,[.5])
 R.axes['Z']=.3; T(); ck('lever takes over when moved',g.t,[.5,.71]); L.buttons=frozenset({8}); T(); L.buttons=frozenset({9}); T(); L.buttons=frozenset({10}); ck('unset key does nothing',T(),[]); ck('module and keyless action',g.d[1:],['Displacement Shield on/off','Broadcast: Need Backup'])
 front[0]=False; L.buttons=frozenset({8}); T(); ck('nothing direct out of focus',len(g.d),3); e.stop()
+# ship power: only a long press cuts it
+front[0]=True; clock=[100.0]; real=m.time.perf_counter; m.time.perf_counter=lambda:clock[0]
+def P(b,after=0): clock[0]+=after; L.buttons=frozenset({b} if b else ()); T(); return [x.get('held',False) for x in g.a]
+class GP(G):
+    def do(s,a,l): s.a.append(a)
+g=e.game=GP(); g.a=[]
+for b,k in((11,'power'),(12,'power_on'),(13,'power_off')): mp[f'L:B{b}']={'press':{'link':k}}
+P(0); e.start(); T(); ck('off ignores a tap',(P(13),P(13,.9),P(0,.2)),([],[],[])); ck('taps do not add up',(P(13),P(13,.5)),([],[])); ck('off after a long press, once',(P(13,.6),P(13,5)),([True],[True]))
+P(0); g.a=[]; ck('on works at once and once',(P(12),P(12,3)),([False],[False])); P(0); g.a=[]
+ck('on/off asks at once, then after the hold',(P(11),P(11,.9),P(11,.2),P(11,9)),([False],[False],[False,True],[False,True])); P(0); g.a=[]
+P(13); front[0]=False; P(13,.5); front[0]=True; ck('switching window cancels the hold',(P(13,5),P(13,5)),([],[])); P(0)
+P(13); e.stop(); e.start(); ck('stop cancels the hold',P(13,5),[]); P(0)
+P(13); e.swap(mp); ck('swapping mapping cancels the hold',P(13,5),[]); P(0); e.stop(); m.time.perf_counter=real
 # the real Game worker, with its calls to the game replaced
 def mk(mods):
     x=m.Game(); x.connected=True; x.calls=[]
@@ -57,6 +70,20 @@ ck('module off',go(mk([M(1,True),M(2,False)]),{'module':'Shield'})[0][1:],[('dea
 ck('module offline',go(mk([M(1,False,False)]),{'module':'Shield'})[1],"t: it's offline")
 ck('module missing',go(mk([]),{'module':'Shield'})[1],"t: this ship doesn't have one")
 ck('press key',go(mk([]),{'cmd':'X'})[0],[('press_key',{'name':'X'})]); ck('reverse',go(mk([]),{'link':'reverse'})[0],[('set_throttle',{'fraction':-0.25})])
+def pw(on):
+    x=mk([]); x.on=on; x.fail=False
+    def call(c,**a):
+        x.calls.append((c,a))
+        if x.fail: raise RuntimeError('refused')
+        if c=='set_ship_power': x.on=a['on']
+        return {'ship_powered':x.on,'modules':[]}
+    x.call=call; return x
+tap,hold={'link':'power'},{'link':'power','held':True}
+x=pw(False); go(x,tap); ck('press turns power on',x.on,True); go(x,hold); ck('the same press never cuts it again',x.on,True)
+go(x,tap); ck('a tap leaves power on',x.on,True); go(x,hold); ck('holding cuts it',x.on,False)
+x=pw(True); go(x,tap); x.fail=True; go(x,tap); x.fail=False; r=go(x,hold); ck('no cut when the press could not read the ship',(x.on,r[1]),(True,"t: couldn't tell if it was on, so nothing was turned off"))
+x=pw(True); go(x,{'link':'power_off','held':True}); ck('power off',x.on,False); go(x,{'link':'power_on'}); ck('power on',x.on,True)
+ck('power actions survive sharing',[m.clean_action({'link':k,'held':True}) for k in('power','power_on','power_off')],[{'link':'power'},{'link':'power_on'},{'link':'power_off'}])
 r=dict(M(5,False),abilities=[{'commands':['swap_worn_charges'],'usable':True}]); ck('lenses',go(mk([r]),{'link':'lenses'})[0][1:],[('swap_worn_charges',{'module_id':5})])
 print('FAILED' if bad else 'ALL PASSED',bad)
 sys.exit(bool(bad))
