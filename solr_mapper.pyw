@@ -4,15 +4,16 @@ It reads the sticks, then presses the keys the game already uses. A lever can al
 throttle smoothly through the game's own external-programs link (GHOST PROTOCOL).
 It changes no game files. Keys are only sent while EVE Frontier is the window in front.
 """
-import base64, collections, ctypes, json, os, re, subprocess, threading, time, winsound, zlib
+import base64, collections, ctypes, json, math, os, re, subprocess, threading, time, winsound, zlib
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes as w
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYS = os.path.join(HERE, "frontier_keys.json")
 GHOST = r"C:\CCP\EVE Frontier\stillness\bin64\ghostprotocol.exe"
-PROGRAM, SCOPES = "SolRMapper", "observe,nav,ship,cargo,ui"
+PROGRAM, SCOPES = "SolRMapper", "observe,nav,ship,cargo,ui,combat,industry,fleet"
 TITLE = "Sol-R Mapper for EVE Frontier"
 GAME_EXE = "exefile.exe"
 VID, PIDS = 0x044F, {"L": 0x042A, "R": 0x0422}
@@ -273,23 +274,130 @@ def game_in_front():
 
 
 # ---------------------------------------------------------------- game link
-# Things only the game link can do: name -> (label, command, arguments)
-DIRECT = {f"throttle{n}": (f"Throttle to {n}%", "set_throttle", {"fraction": n / 100}) for n in (0, 25, 50, 75, 100)}
-DIRECT.update({
-    "reverse": ("Full reverse", "set_throttle", {"fraction": -0.25}),
-    "assisted": ("Switch to assisted flight", "set_flight_mode", {"assisted": True}),
-    "manual": ("Switch to manual flight", "set_flight_mode", {"assisted": False}),
-    "power": ("Ship power on/off (hold for off)", "set_ship_power", None),
-    "power_on": ("Ship power on", "set_ship_power", {"on": True}),
-    "power_off": ("Ship power off (hold)", "set_ship_power", {"on": False}),
-    "stack": ("Stack everything in cargo", "stack_all", {}),
-    "lenses": ("Swap worn lenses for fresher ones", "swap_worn_charges", None),
-    "space": ("Back to the flight view", "open_view", {"view": "inflight"}),
-    "combatlog": ("Open the combat log", "open_view", {"view": "character_sheet", "tab": "combat_log"}),
-})
-CUTS_POWER = ("power", "power_off")
-POWER_HOLD = 1.0    # seconds a button must be held to cut the power, so a bump can't
-BASIC = ("set_throttle", "set_flight_mode")     # these work without the extra permissions
+# Things only the game link can do: area -> {name: (label, command, arguments)}. Those with no arguments given have
+# their own rule in Game, such as finding what the ship points at.
+AREAS = {
+    "Throttle": {**{f"throttle{n}": (f"Throttle to {n}%", "set_throttle", {"fraction": n / 100}) for n in (0, 25, 50, 75, 100)},
+                 "reverse": ("Full reverse", "set_throttle", {"fraction": -0.25})},
+    "Flight": {
+        "assisted": ("Switch to assisted flight", "set_flight_mode", {"assisted": True}),
+        "manual": ("Switch to manual flight", "set_flight_mode", {"assisted": False}),
+        "stop": ("Stop the ship", "stop", {}),
+        "approach": ("Approach what's ahead", "approach", None),
+        "fly_ahead": ("Fly to what's ahead", "fly_to", None),
+        "warp_ahead": ("Warp to what's ahead", "warp_to", None),
+        "warp_beacon": ("Warp to the nearest beacon", "warp_to_beacon", None),
+        "warp_home": ("Warp to my structure in this system", "warp_to_structure", None),
+        "clear_route": ("Clear the route", "clear_route", {}),
+    },
+    "Casting": {
+        "static_cast": ("Start a cast at the nearest static", "initiate_static_cast", None),
+        "cast_commit": ("Commit the cast (hold)", "cast_commit", {}),
+        "cast_abort": ("Back out of the cast", "cast_abort", {}),
+        "charge_torches": ("Charge the torches", "charge_torches", {}),
+    },
+    "Docking": {
+        "dock": ("Dock at the nearest port", "dock", None),
+        "undock": ("Undock", "undock", None),
+        "cancel_docking": ("Cancel docking", "cancel_docking", {}),
+        "refuel_dock": ("Refuel from the dock", "refuel_at_dock", {}),
+        "take_dock": ("Take everything from the dock's hold", "take_from_dock", {}),
+    },
+    "Ship": {
+        "power": ("Ship power on/off (hold for off)", "set_ship_power", None),
+        "power_on": ("Ship power on", "set_ship_power", {"on": True}),
+        "power_off": ("Ship power off (hold)", "set_ship_power", {"on": False}),
+        "refuel": ("Refuel from cargo", "refuel", None),
+        "scan_wide": ("Scan ahead, wide", "directional_scan", {"angle": 45}),
+        "scan_narrow": ("Scan ahead, narrow and far", "directional_scan", {"angle": 10}),
+        "lenses": ("Swap worn lenses for fresher ones", "swap_worn_charges", {}),
+        "clear_spent": ("Clear spent charges from the racks", "clear_spent_charges", None),
+        "deploy": ("Launch a loaded deployable (hold)", "deploy", {}),
+        "signal_tribe": ("Transponder: my tribe only", "set_transponder_mode", {"channel": "tribe"}),
+        "signal_public": ("Transponder: everyone (hold)", "set_transponder_mode", {"channel": "public"}),
+        "abort_destruct": ("Abort self-destruct", "abort_self_destruct", {}),
+    },
+    "Cargo": {
+        "stack": ("Stack everything in cargo", "stack_all", {}),
+        "loot": ("Loot the nearest container or wreck", "loot", None),
+        "take": ("Take the nearest loose item", "take", None),
+    },
+    "Combat": {
+        "lock_ship": ("Lock the nearest ship", "lock_target", None),
+        "lock_ahead": ("Lock what's ahead", "lock_target", None),
+        "next_lock": ("Switch to my next locked target", "select_target", None),
+        "unlock": ("Unlock my active target", "unlock_target", None),
+        "weapons_off": ("Stop all beams", "stop_weapon", None),
+    },
+    "Mining": {"mine": ("Mine what's ahead, or stop", "start_mining", None)},
+    "Industry": {
+        "collect": ("Collect finished jobs, except Coolant", "collect_output", None),
+        "pause_jobs": ("Pause all jobs", "pause_job", None),
+        "resume_jobs": ("Resume all jobs", "resume_job", None),
+    },
+    "Fleet": {
+        "fleet_new": ("Start a fleet", "create_fleet", {}),
+        "fleet_yes": ("Accept the fleet invite", "respond_fleet_invite", {"accept": True}),
+        "fleet_no": ("Decline the fleet invite", "respond_fleet_invite", {"accept": False}),
+        "fleet_leave": ("Leave the fleet (hold)", "leave_fleet", {}),
+        "fleet_regroup": ("Regroup on me", "regroup_fleet", {}),
+        "fleet_target": ("Broadcast my active target", "fleet_broadcast", None),
+        "fleet_tag": ("Tag my active target X", "tag_target", None),
+        "fleet_warp": ("Warp the fleet to what's ahead (hold)", "warp_fleet_to", None),
+        "fleet_follow": ("Follow fleet warps", "set_takes_fleet_warp", {"takes": True}),
+        "fleet_stay": ("Ignore fleet warps", "set_takes_fleet_warp", {"takes": False}),
+    },
+    "Views": {
+        "space": ("Back to the flight view", "open_view", {"view": "inflight"}),
+        "system": ("Open the system view", "open_view", {"view": "system_view"}),
+        "stars": ("Open the star map", "open_view", {"view": "starmap_new"}),
+        "sheet": ("Open the character sheet", "open_view", {"view": "character_sheet"}),
+        "combatlog": ("Open the combat log", "open_view", {"view": "character_sheet", "tab": "combat_log"}),
+    },
+}
+DIRECT = {name: entry for area in AREAS.values() for name, entry in area.items()}
+FITTED = ("directional_scan", "swap_worn_charges", "deploy", "set_transponder_mode")     # done by every module that can
+NEEDS = {"Combat": "combat", "Mining": "industry", "Industry": "industry", "Fleet": "fleet", "Cargo": "cargo", "Ship": "ship",
+         "Views": "ui"}     # the access each area needs; the rest need nav
+LINKED = ("link", "module", "power", "group")   # kinds of action that go through the game link
+HOLD = ("power_off", "cast_commit", "deploy", "signal_public", "fleet_leave", "fleet_warp")
+HOLD_TIME = 1.0     # seconds to hold a button for these, and to turn power off, so a bump can't
+SETTLE = 6      # seconds to wait for modules to finish switching
+SLOW = {"refuel": 60, "refuel_at_dock": 60, "undock_berth": 30, "initiate_static_cast": 30}   # seconds to wait for an answer
+AIM = 15    # how many degrees off the nose still counts as ahead
+NOT_COLLECTED = ("Coolant",)    # full Coolant stacks in cargo are a known game bug
+
+
+def flips(action):
+    """True for actions that a press turns on and a hold turns off."""
+    return action.get("link") == "power" or "power" in action or "group" in action
+
+
+def takes_hold(action):
+    return bool(action) and (flips(action) or action.get("link") in HOLD)
+
+
+def access(action):
+    """The access an action needs from the game."""
+    if "link" in action:
+        for area, links in AREAS.items():
+            if action["link"] in links:
+                return NEEDS.get(area, {"cast_abort": "ship", "refuel_dock": "ship", "take_dock": "cargo"}.get(action["link"], "nav"))
+    return "ui" if "cmd" in action else "ship"
+
+
+class GameError(RuntimeError):
+    """The game said no. Its message says why."""
+
+    def __init__(self, text):
+        self.code = ""
+        try:
+            e = json.loads(text)
+            data = e.get("data") or {}
+            self.code, text = str(data.get("code") or ""), str(e.get("message") or data.get("reason") or text)
+        except (ValueError, AttributeError):
+            pass
+        super().__init__(text[:300] or "the game refused it")
 
 
 class Game:
@@ -300,10 +408,13 @@ class Game:
         self.connected = False
         self.character = None
         self._want = self._sent = None
-        self._was_powered = None    # whether the ship had power when a power on/off button went down
+        self._pressed = None    # the last power action pressed, and whether it was on by then
+        self.groups = {}        # the player's module groups: name -> module names
         self._todo = collections.deque()
         self._wake = threading.Event()
+        self._moved = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
+        threading.Thread(target=self._throttle_loop, daemon=True).start()   # so a slow action never holds up the lever
 
     def run(self, args, data=None, timeout=15):
         r = subprocess.run([GHOST] + args, input=data, capture_output=True, text=True, encoding="utf-8",
@@ -315,10 +426,13 @@ class Game:
         return [c["character_name"] for c in json.loads(out)] if code == 0 and out.strip() else []
 
     def call(self, command, **arguments):
-        code, out, err = self.run(["--character", self.character or "", "--program", PROGRAM, "call-json"],
-                                  json.dumps({"command": command, "arguments": arguments}))
+        try:
+            code, out, err = self.run(["--character", self.character or "", "--program", PROGRAM, "call-json"],
+                                      json.dumps({"command": command, "arguments": arguments}), timeout=SLOW.get(command, 20))
+        except subprocess.TimeoutExpired:
+            raise GameError("the game is taking a long time, so check whether it happened") from None
         if code:
-            raise RuntimeError(err[:300] or "the game refused it")
+            raise GameError(err)
         return json.loads(out)
 
     def pair(self):
@@ -328,7 +442,7 @@ class Game:
 
     def throttle(self, fraction):
         self._want = round(max(0.0, min(1.0, fraction)), 2)
-        self._wake.set()
+        self._moved.set()
 
     def do(self, action, label):
         """Queues one press of an action that goes through the link."""
@@ -362,38 +476,329 @@ class Game:
         if "cmd" in action:
             self.call("press_key", name=action["cmd"])
             return "done"
-        if action["link"] == "power":
-            return self._flip_power(action.get("held"))
+        if flips(action):
+            return self._flip(action)
+        if takes_hold(action) and not action.get("held"):
+            return "keep holding"
         _, command, arguments = DIRECT[action["link"]]
-        if command == "swap_worn_charges":
-            racks = [(m, a) for m in self.modules() for a in m["abilities"] if command in a["commands"]]
-            ready = [m for m, a in racks if a["usable"]]
-            if not ready:
-                raise RuntimeError(next((a.get("reason") for _, a in racks if a.get("reason")), None) or "this ship has no lens rack")
-            for m in ready:
-                self.call(command, module_id=m["module_id"])
-        else:
-            self.call(command, **arguments)
-            if command == "set_throttle":
-                self._sent = None
+        if arguments is None:
+            return getattr(self, "_" + action["link"])()
+        if command in FITTED:
+            return self._fitted(command, arguments)
+        reply = self.call(command, **arguments)
+        if command == "set_ship_power":
+            now = "on" if arguments["on"] else "off"
+            return now if reply.get("changed") else f"it's already {now}"
+        if command in ("set_throttle", "stop"):
+            self._sent = None
         return "done"
 
-    def _flip_power(self, held):
-        """A press turns the power on. Only holding on turns it off, and never in the press that turned it on."""
-        if held:
-            was, self._was_powered = self._was_powered, None
-            if was is None:
+    # ---- power: a press turns it on, and only holding on turns it off
+    def _flip(self, action):
+        """The press that turned something on never turns it off again, however long it's held."""
+        what = {k: v for k, v in action.items() if k != "held"}
+        pressed, self._pressed = self._pressed, None
+        if action.get("held"):
+            if not pressed or pressed[0] != what:
                 raise RuntimeError("couldn't tell if it was on, so nothing was turned off")
-            if not was:
-                return "on"
-            self.call("set_ship_power", on=False)
-            return "off"
-        self._was_powered = None
-        self._was_powered = self.call("list_abilities")["ship_powered"]
-        if self._was_powered:
+            return self._switch(action, False)[0] if pressed[1] else "on"
+        if self._is_on(action):
+            self._pressed = (what, True)
             return "keep holding to turn it off"
-        self.call("set_ship_power", on=True)
-        return "on"
+        said, changed = self._switch(action, True)
+        self._pressed = (what, not changed)
+        return said if changed else f"{said}. Hold to turn the rest off"
+
+    def _chosen(self, action):
+        """The modules a power action is for."""
+        names = self.groups.get(action["group"]) if "group" in action else [action["power"]]
+        if names is None:
+            raise RuntimeError("you don't have a group with this name: see Manage")
+        mine = [m for m in self.modules() if m["name"] in names and any("set_module_online" in a["commands"] for a in m["abilities"])]
+        if not mine:
+            raise RuntimeError("this ship has none of them" if "group" in action else "this ship doesn't have one")
+        return mine
+
+    def _is_on(self, action):
+        if "link" in action:
+            return self.call("list_abilities")["ship_powered"]
+        return all(m["online"] for m in self._chosen(action))
+
+    def _switch(self, action, on):
+        """(what to tell the player, whether anything changed)"""
+        word = "on" if on else "off"
+        if "link" in action:
+            self.call("set_ship_power", on=on)
+            return word, True
+
+        def one(m):
+            """(module, why it didn't switch): "" when it did, None when the game is still on it"""
+            try:
+                r = self.call("set_module_online", module_id=m["module_id"], online=on)
+                return m, "" if r["online"] == on else r.get("offline_reason")
+            except RuntimeError as e:
+                return m, str(e)
+
+        def settle(results):
+            """Gives modules the game is still switching a few seconds to get there."""
+            end = time.time() + SETTLE
+            while any(why is None for _, why in results) and time.time() < end:
+                time.sleep(0.5)
+                now = {m["module_id"]: m["online"] for m in self.modules()}
+                results = [(m, "" if why is None and now.get(m["module_id"]) == on else why) for m, why in results]
+            return results
+        todo = [m for m in self._chosen(action) if m["online"] != on]
+        source = [m for m in todo if "Generator" in m["name"]]
+        rest = [m for m in todo if m not in source]
+        results = []
+        for wave in (source, rest) if on else (rest, source):   # generators come first and go last
+            results += settle(self.together(one, wave))
+        failed = [(m, why) for m, why in results if why]
+        if on and failed and len(failed) < len(results):    # some wait for another module to link to
+            results = [(m, why) for m, why in results if not why] + settle(self.together(one, [m for m, _ in failed]))
+            failed = [(m, why) for m, why in results if why]
+        if any(why is None for _, why in results):
+            word = f"still turning {word}"
+        if failed:
+            word += f", except {', '.join(sorted({m['name'] for m, _ in failed}))}: {failed[0][1]}"
+        return word, len(failed) < len(results)
+
+    def together(self, fn, items):
+        """Runs a few calls at once: each takes the game about a third of a second."""
+        items = list(items)
+        if len(items) < 2:
+            return [fn(i) for i in items]
+        with ThreadPoolExecutor(4) as pool:
+            return list(pool.map(fn, items))
+
+    # ---- finding what an action is for
+    def _around(self, **filters):
+        """What the game labels around the ship, nearest first."""
+        return self.call("list_overview", limit=500, **filters)["objects"]
+
+    def _ahead(self, far=False):
+        """The object the ship's nose points at. far looks at planets and other landmarks too."""
+        wants = [("get_flight_input", {}), ("list_overview", {"limit": 500})]
+        wants += [("list_landmarks", {}), ("get_ship_state", {})] if far else []
+        nose, seen, *more = self.together(lambda w: self.call(w[0], **w[1]), wants)
+        nose, found = nose["forward"], []
+        for o in seen["objects"]:   # the game's bearings are in map axes, not from the nose
+            az, el = math.radians(o["azimuth"]), math.radians(o["elevation"])
+            found.append((o, (math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az))))
+        if far:
+            here = more[1]["position"]
+            for o in more[0]["landmarks"]:
+                if o.get("ball_id") and o.get("position") and o.get("solar_system_id") in (None, more[1]["solar_system_id"]):
+                    found.append((o, [a - b for a, b in zip(o["position"], here)]))
+
+        def off(way):
+            size = math.sqrt(sum(a * a for a in way)) or 1.0
+            return math.degrees(math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(way, nose)) / size))))
+        near = sorted(((off(way), o) for o, way in found), key=lambda x: x[0])
+        near = [o for angle, o in near if angle <= AIM][:4]
+        checked = []    # the game's own answer decides, from where the ship points now
+        for o, d in zip(near, self.together(lambda o: self.call("get_direction", ball_id=o["ball_id"]), near)):
+            if d["angle_off_nose"] <= AIM:
+                checked.append((d["angle_off_nose"], o))
+        if not checked:
+            raise RuntimeError("nothing ahead: point the ship at it first")
+        return min(checked, key=lambda x: x[0])[1]
+
+    def _try(self, objects, command, none, **arguments):
+        """Does something to the first of these objects that the game allows it for."""
+        why = none
+        for o in objects[:4]:
+            try:
+                self.call(command, ball_id=o["ball_id"], **arguments)
+                return self._name(o)
+            except GameError as e:
+                if e.code == "scope_denied":
+                    raise
+                why = str(e)
+        raise RuntimeError(why)
+
+    @staticmethod
+    def _name(o):
+        return str(o.get("name") or o.get("type_name") or "done")[:40]
+
+    def _active(self):
+        ball = self.call("list_targets")["active"]
+        if not ball:
+            raise RuntimeError("you have no active target")
+        return ball
+
+    def _fitted(self, command, arguments):
+        """Does something with every module that can do it now."""
+        able = [(m, a) for m in self.modules() for a in m["abilities"] if command in a["commands"]]
+        ready = [m for m, a in able if a["usable"]]
+        if not ready:
+            raise RuntimeError(next((a.get("reason") for _, a in able if a.get("reason")), None) or "this ship has no module for it")
+        for m in ready[:1] if command in ("directional_scan", "deploy") else ready:     # one scan or launch at a time
+            self.call(command, module_id=m["module_id"], **arguments)
+        return "done"
+
+    # ---- one rule each, named after the action
+    def _approach(self):
+        return self._try([self._ahead()], "approach", "")
+
+    def _fly_ahead(self):
+        return self._try([self._ahead()], "fly_to", "", go_around=True)
+
+    def _warp_ahead(self):
+        return self._try([self._ahead(far=True)], "warp_to", "")
+
+    def _fleet_warp(self):
+        return self._try([self._ahead(far=True)], "warp_fleet_to", "")
+
+    def _lock_ahead(self):
+        return self._try([self._ahead()], "lock_target", "")
+
+    def _warp_beacon(self):
+        lit = [b for b in self.call("list_beacons")["beacons"] if not b["mine"]]
+        if not lit:
+            raise RuntimeError("no beacon is lit in this system")
+        self.call("warp_to_beacon", beacon_id=min(lit, key=lambda b: b["distance"] or 0)["beacon_id"])
+        return "done"
+
+    def _warp_home(self):
+        here = self.call("get_ship_state")["solar_system_id"]
+        mine = [s for s in self.call("list_my_structures")["structures"] if s["solar_system_id"] == here and s["state"] != "destroyed"]
+        if not mine:
+            raise RuntimeError("you have no structure in this system")
+        home = max(mine, key=lambda s: bool(s.get("is_network_node")))      # your base, if it has a node
+        self.call("warp_to_structure", item_id=home["item_id"])
+        return self._name(home)
+
+    def _static_cast(self):
+        return self._try([o for o in self._around() if o.get("static")], "initiate_static_cast", "nothing here can cast you")
+
+    def _dock(self):
+        return self._try([o for o in self._around() if o["distance"] <= 1000], "dock", "nothing to dock at within reach")
+
+    def _undock(self):
+        self.call("undock_berth" if self.call("get_ship_state")["berthed"] else "undock")
+        return "done"
+
+    def _refuel(self):
+        fuel = {}
+        for i in self.call("list_cargo")["items"]:
+            if i["is_fuel"]:
+                fuel[i["type_id"]] = fuel.get(i["type_id"], 0) + i["quantity"]
+        if not fuel:
+            raise RuntimeError("there's no fuel in your cargo")
+        tanks = [t["fuel"] for t in self.call("get_vitals")["fuel_tanks"]]
+        if len(fuel) > 1 and any(tanks) and not all(tanks):     # an empty bay would take the wrong one
+            raise RuntimeError("you have two kinds of fuel and an empty bay, so load it in the game")
+        why = None
+        for kind in sorted(fuel, key=fuel.get, reverse=True):   # a tank takes one kind of fuel at a time
+            try:
+                return f"loaded {self.call('refuel', type_id=kind).get('amount') or 0:,.0f} kg"
+            except GameError as e:
+                why = e
+        raise why
+
+    def _clear_spent(self):
+        cleared, why = 0, "this ship has no charge rack"
+        for m in self.modules():
+            if any("swap_worn_charges" in a["commands"] for a in m["abilities"]):
+                try:
+                    self.call("clear_spent_charges", module_id=m["module_id"])
+                    cleared += 1
+                except GameError as e:
+                    why = str(e)
+        if not cleared:
+            raise RuntimeError(why)
+        return "done"
+
+    def _loot(self):
+        return self._try(self._around(lootable_only=True), "loot", "nothing to loot here")
+
+    def _take(self):
+        return self._try([o for o in self._around() if not o.get("lootable") and o["distance"] <= 2500], "take", "nothing loose within 2.5 km")
+
+    def _lock_ship(self):
+        seen = self.call("list_overview", limit=500, ships_first=True)
+        have = self.call("list_targets")
+        done = {str(b) for b in have["locked"] + have["locking"]}
+        ships = [o for o in seen["objects"][:seen["ships"]] if str(o["ball_id"]) not in done]
+        return self._try(ships[:1], "lock_target", "no ship here to lock")
+
+    def _next_lock(self):
+        t = self.call("list_targets")
+        locked = t["locked"]
+        if not locked:
+            raise RuntimeError("you have nothing locked")
+        self.call("select_target", ball_id=locked[(locked.index(t["active"]) + 1) % len(locked) if t["active"] in locked else 0])
+        return "done"
+
+    def _unlock(self):
+        self.call("unlock_target", ball_id=self._active())
+        return "done"
+
+    def _beams(self):
+        """Every beam module, and whether it's firing."""
+        beams = [m for m in self.modules() if m["fire_mode"] == "beam" and m["online"]]
+        if not beams:
+            raise RuntimeError("this ship has no beam online")
+        states = self.together(lambda m: self.call("get_beam_state", module_id=m["module_id"]), beams)
+        return [(m, s["firing"]) for m, s in zip(beams, states)]
+
+    def _stop_beams(self, command, beams):
+        for m, _ in beams:
+            self.call(command, module_id=m["module_id"])
+        return "stopped"
+
+    def _weapons_off(self):
+        return self._stop_beams("stop_weapon", [b for b in self._beams() if b[1]])
+
+    def _mine(self):
+        beams = self._beams()
+        firing = [b for b in beams if b[1]]
+        if firing:
+            return self._stop_beams("stop_mining", firing)
+        rock, started, why = self._ahead(), 0, ""
+        for m, _ in beams:
+            try:
+                self.call("start_mining", module_id=m["module_id"], ball_id=rock["ball_id"])
+                started += 1
+            except GameError as e:
+                why = str(e)
+                if e.code == "scope_denied":
+                    raise
+        if not started:
+            raise RuntimeError(why)
+        return f"{started} on {self._name(rock)}"
+
+    def _jobs(self, command, states, none, skip=()):
+        mine = [m for m in self.call("list_industry")["modules"] if m["job"] and m["job"]["state"] in states]
+        mine = [m for m in mine if not any(i["type_name"] in skip for i in m["job"]["makes"])]
+        done, why = 0, none
+        for m in mine:
+            try:
+                self.call(command, module_id=m["module_id"])
+                done += 1
+            except GameError as e:
+                why = str(e)
+        if not done:
+            raise RuntimeError(why)
+        return f"{done} of {len(mine)}" if done < len(mine) else f"{done} done"
+
+    def _collect(self):
+        return self._jobs("collect_output", ("ready",), "nothing is finished", skip=NOT_COLLECTED)
+
+    def _pause_jobs(self):
+        return self._jobs("pause_job", ("running",), "nothing is running")
+
+    def _resume_jobs(self):
+        return self._jobs("resume_job", ("paused",), "nothing is paused")
+
+    def _fleet_target(self):
+        self.call("fleet_broadcast", kind="target", ball_id=self._active())
+        return "done"
+
+    def _fleet_tag(self):
+        self.call("tag_target", ball_id=self._active(), tag="X")
+        return "done"
 
     def _loop(self):
         while True:
@@ -407,8 +812,13 @@ class Game:
                 try:
                     self.status = f"{label}: {self._run(action)}"
                 except Exception as e:
-                    denied = "scope_denied" in str(e)
+                    denied = getattr(e, "code", "") == "scope_denied" or "scope_denied" in str(e)
                     self.status = f"{label}: " + ("needs Allow extras" if denied else str(e)[:90])
+
+    def _throttle_loop(self):
+        while True:
+            self._moved.wait()
+            self._moved.clear()
             want = self._want
             if want is None or want == self._sent or not self.connected:
                 continue
@@ -450,7 +860,7 @@ class Engine:
         self.waiting = set()    # pushed since before the start, so ignored until let go
         self.start_at = {}      # where each throttle lever was at the start
         self.lever = {}         # the last throttle each lever asked for
-        self.pressed_at = {}    # when each button that can cut the power went down
+        self.pressed_at = {}    # when each button that needs a hold went down
         self.look_at, self.look_rest = 0.0, [0.0, 0.0]
         self.lock = threading.Lock()
 
@@ -462,12 +872,16 @@ class Engine:
             return f"Swap to {action['swap']}" if action["swap"] else "Swap to the next mapping"
         if "module" in action:
             return f"{action['module']} on/off"
+        if "power" in action:
+            return f"{action['power']} power (hold for off)"
+        if "group" in action:
+            return f"{action['group']} group (hold for off)"
         if "link" in action:
             return DIRECT.get(action["link"], ("Unknown action",))[0]
         return self.keys.get(action["cmd"], {}).get("label", "An action this game version doesn't have")
 
     def key_for(self, action):
-        if not action or "link" in action or "module" in action or "swap" in action:
+        if not action or "swap" in action or any(k in action for k in LINKED):
             return ""
         return action["key"] if "key" in action else self.keys.get(action.get("cmd"), {}).get("key", "")
 
@@ -491,7 +905,7 @@ class Engine:
         """True when an action goes through the game link, not the keyboard."""
         if not action or "key" in action or "swap" in action:
             return False
-        if "link" in action or "module" in action:
+        if any(k in action for k in LINKED):
             return True
         r = self.keys.get(action["cmd"], {})
         return bool(r.get("reviewed")) and not chord(r.get("key") or "")
@@ -560,8 +974,8 @@ class Engine:
                     if (control, slot) in fresh:
                         self.on_swap(action)
                     continue
-                if action and action.get("link") in CUTS_POWER:
-                    self._power(action, (control, slot), (control, slot) in fresh)
+                if takes_hold(action):
+                    self._long_press(action, (control, slot), (control, slot) in fresh)
                     continue
                 if self.by_link(action):
                     if (control, slot) in fresh:
@@ -591,14 +1005,13 @@ class Engine:
                         self.lever[control] = v
                         self.game.throttle(v)
 
-    def _power(self, action, where, fresh):
-        """Cutting the power takes a long press. The on/off action also asks at once, to turn it on."""
+    def _long_press(self, action, where, fresh):
+        """For actions a bump mustn't do. The press itself turns power on, or says to keep holding."""
         now = time.perf_counter()
         if fresh:
             self.pressed_at[where] = now
-            if action["link"] == "power":
-                self.game.do(action, self.label(action))
-        elif now - self.pressed_at.get(where, now) >= POWER_HOLD:
+            self.game.do(action, self.label(action))
+        elif now - self.pressed_at.get(where, now) >= HOLD_TIME:
             del self.pressed_at[where]
             self.game.do({**action, "held": True}, self.label(action))
 
@@ -664,14 +1077,14 @@ def clean_action(a):
     """An action from a file or code, kept only if it is one this app can do."""
     if not isinstance(a, dict):
         return None
-    key, cmd, link, module = (a.get(k) if isinstance(a.get(k), str) else "" for k in ("key", "cmd", "link", "module"))
+    key, cmd, link = (a.get(k) if isinstance(a.get(k), str) else "" for k in ("key", "cmd", "link"))
     if key and len(key) < 40 and chord(key):
         return {"key": key.upper()}
     if re.fullmatch(r"[\w.]{1,100}", cmd):
         return {"cmd": cmd}
     if link in DIRECT:
         return {"link": link}
-    return {"module": module} if 0 < len(module) < 80 else None
+    return next(({k: a[k]} for k in ("module", "power", "group") if isinstance(a.get(k), str) and 0 < len(a[k]) < 80), None)
 
 
 def clean_profile(data):
@@ -723,6 +1136,7 @@ class Store:
         self.folder, self.dir = folder, os.path.join(folder, "mappings")
         self.settings = load_json(os.path.join(folder, "settings.json"), {})
         self.settings.setdefault("swap", {})
+        self.settings.setdefault("groups", {})      # sets of modules that one button turns on and off
         self.settings.pop("spots", None)    # left by an older version
         self.profiles = {}
         os.makedirs(self.dir, exist_ok=True)
@@ -1071,6 +1485,7 @@ class App:
         self.root, self.sticks, self.game, self.store, self.config = root, sticks, game, store, store.settings
         self.engine = Engine(sticks, sender, game, keys, store.mapping)
         self.engine.shared = store.settings["swap"]
+        game.groups, self.group_window = store.settings["groups"], None
         self.swaps = collections.deque()
         self.engine.on_swap = self.swaps.append
         self.pick, self.capturing, self.messages = "L:X", False, []
@@ -1141,7 +1556,8 @@ class App:
         self._menu(head, "Share", (("Copy a share code", self.copy_code), ("Add from a copied code", self.paste_code), None,
                                    ("Save to a file...", self.save_file), ("Add from a file...", self.open_file)))
         self._menu(head, "Manage", (("New, empty", self.new_mapping), ("New, copied from this one", lambda: self.new_mapping(copy=True)), None,
-                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping)))
+                                    ("Rename...", self.rename_mapping), ("Delete...", self.delete_mapping), None,
+                                    ("Module groups...", self.module_groups)))
         self.combo = ttk.Combobox(head, state="readonly", width=24, font=(BODY, 11))
         self.combo.pack(side="right", padx=(8, 0), ipady=3)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.use(self.combo.get()))
@@ -1315,6 +1731,72 @@ class App:
             self.use(self.store.active)
             self.tell(f"Deleted {name}.")
 
+    def module_groups(self):
+        """A window for sets of modules that one button turns on and off."""
+        if self.group_window and self.group_window.winfo_exists():
+            return self.group_window.lift()
+        groups = self.config.setdefault("groups", {})
+        top = self.group_window = tk.Toplevel(self.root, bg=PANEL, padx=18, pady=14)
+        top.title("Module groups")
+        top.transient(self.root)
+        self.label(top, "Pick modules to turn on and off with one button.", font=(BODY, 11)).pack(fill="x")
+        self.label(top, "Give the group a name, then find it in the action list under My group.", fg=DIM).pack(fill="x", pady=(0, 10))
+        row = tk.Frame(top, bg=PANEL)
+        row.pack(fill="x")
+        self.label(row, "Group").pack(side="left")
+        name = ttk.Combobox(row, values=sorted(groups), width=26, font=(BODY, 11))
+        name.pack(side="left", padx=8, ipady=3)
+        box = tk.Frame(top, bg=PANEL)
+        box.pack(fill="both", expand=True, pady=10)
+        listed = tk.Listbox(box, selectmode="multiple", exportselection=False, height=16, width=44, bg=TILE, fg=TEXT, font=(BODY, 11), bd=0,
+                            highlightthickness=1, highlightbackground=LINE, selectbackground=LIVE, selectforeground=BG, activestyle="none")
+        bar = ttk.Scrollbar(box, orient="vertical", command=listed.yview)
+        listed.config(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        listed.pack(side="left", fill="both", expand=True)
+        said = self.label(top, "" if self.config.get("power") else "Click Connect to game first, so your modules show up here.", fg=LIVE)
+        said.pack(fill="x")
+        rows = []
+
+        def show(_=None):
+            """Lists this ship's modules, and any in the group that this ship lacks."""
+            chosen = groups.get(name.get().strip(), [])
+            rows[:] = sorted(set(self.config.get("power", [])) | set(chosen))
+            listed.delete(0, "end")
+            for i, m in enumerate(rows):
+                listed.insert("end", "  " + m)
+                if m in chosen:
+                    listed.selection_set(i)
+
+        def done(text):
+            name.config(values=sorted(groups))
+            self.fill()
+            self.save()
+            said.config(text=text)
+
+        def keep():
+            n, picked = clean_name(name.get()) if name.get().strip() else "", [rows[i] for i in listed.curselection()]
+            if not n or not picked:
+                return said.config(text="Type a name and pick at least one module.")
+            groups[n] = picked
+            name.set(n)
+            done(f"Saved {n}: {len(picked)} kind{'s' * (len(picked) > 1)} of module.")
+
+        def drop():
+            n = name.get().strip()
+            if n in groups and messagebox.askyesno("Delete group", f"Delete {n}? Buttons set to it will stop working.", icon="warning", default="no", parent=top):
+                del groups[n]
+                name.set("")
+                show()
+                done(f"Deleted {n}.")
+
+        name.bind("<<ComboboxSelected>>", show)
+        end = tk.Frame(top, bg=PANEL)
+        end.pack(fill="x", pady=(8, 0))
+        for text, act in (("Save", keep), ("Delete", drop), ("Close", top.destroy)):
+            ttk.Button(end, text=text, command=act).pack(side="left", padx=(0, 8))
+        show()
+
     def copy_code(self):
         self.root.clipboard_clear()
         self.root.clipboard_append(self.store.code())
@@ -1396,8 +1878,9 @@ class App:
             return "" if self.engine.key_for(action) else "\nGive it a key in the game's shortcut settings, then click Refresh from game."
         if not self.game.connected:
             return "\nClick Connect to game to use it."
-        basic = "link" in action and DIRECT.get(action["link"], ("", ""))[1] in BASIC
-        return "" if basic or self.config.get("scopes") == SCOPES else "\nClick Allow extras to use it."
+        if "group" in action and action["group"] not in self.config["groups"]:
+            return "\nYou don't have this group. Make it under Manage > Module groups."
+        return "" if access(action) in self.config.get("scopes", "observe,nav").split(",") else "\nClick Allow extras to use it."
 
     def summary(self, control):
         m = self.mapping.get(control)
@@ -1566,11 +2049,13 @@ class App:
                 later.append((f"Needs a key set in the game: {r['label']}", action))
         order = list(CATEGORY.values())
         rows.sort(key=lambda r: (order.index(r[0].split(":")[0]) if r[0].split(":")[0] in order else 99, r[0]))
-        extra = [(f"My ship: {n} on/off", {"module": n}) for n in self.config.get("modules", [])]
+        extra = [(f"My group: {n} on/off (hold for off)", {"group": n}) for n in sorted(self.config["groups"])]
+        extra += [(f"My ship: {n} on/off", {"module": n}) for n in self.config.get("modules", [])]
         if len(self.store.profiles) > 1:
             extra.append(("Swap: to the next mapping", {"swap": ""}))
             extra += [(f"Swap: to {n}", {"swap": n}) for n in self.store.order()]
-        extra += [(f"Direct: {v[0]}", {"link": k}) for k, v in DIRECT.items()]
+        extra += [(f"{area}: {v[0]}", {"link": k}) for area, links in AREAS.items() for k, v in links.items()]
+        extra += [(f"Module power: {n} on/off (hold for off)", {"power": n}) for n in self.config.get("power", [])]
         self.rows = [r for r in extra + rows + EXTRA + sorted(later, key=lambda r: r[0]) if all(x in r[0].lower() for x in words)]
         self.list.delete(0, "end")
         for i, r in enumerate(self.rows):
@@ -1643,13 +2128,14 @@ class App:
                     rows = g.call("list_keys")
                 rows = next(v for v in rows.values() if isinstance(v, list))
                 try:
-                    found = {m["name"] for m in g.modules() if not m["slot_mode"]
-                             and any("activate_module" in a["commands"] for a in m["abilities"])}
+                    fitted = g.modules()
+                    found = [sorted({m["name"] for m in fitted if (what == "set_module_online" or not m["slot_mode"])
+                                     and any(what in a["commands"] for a in m["abilities"])}) for what in ("activate_module", "set_module_online")]
                 except RuntimeError:    # no ship right now: keep the last list
                     found = None
                 g.connected = True
                 g.status = f"Extras not allowed: {refused[:70]}" if refused else f"Connected as {g.character}"
-                self.news = (rows, sorted(found) if found is not None else None)
+                self.news = (rows, found)
             except Exception as e:
                 g.connected = False
                 g.status = str(e)[:110] if ask else "Not connected: the smooth throttle needs this"
@@ -1673,7 +2159,7 @@ class App:
             self.engine.keys = key_table(rows)
             save_json(KEYS, rows)
             if found is not None:
-                self.config["modules"] = found
+                self.config["modules"], self.config["power"] = found
             if self.allowed:
                 self.config["scopes"] = SCOPES
             self.fill()

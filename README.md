@@ -17,7 +17,9 @@ This is a fan project, not made or endorsed by CCP or Thrustmaster.
 - **Any game shortcut or key** on any button, hat, tilt, twist or thumbstick.
 - **Smooth throttle** from the lever.
 - **Look around** with a stick or thumbstick, with its own speed.
-- **Ship modules by name**, ship power and throttle presets, with no key needed.
+- **Over 60 actions that need no key**, such as locking the nearest ship, mining what's ahead, docking, refuelling
+  and ship power.
+- **Any module by name**, and your own groups of modules, on one button.
 - **Several mappings**, and a stick button to swap between them while you fly.
 - **Share a mapping** as a short code to paste in a chat.
 - **Works alongside your keyboard and mouse**, and only while EVE Frontier is the window in front.
@@ -60,11 +62,31 @@ Tilts, twists, thumbsticks and levers can do one of these:
 - **To steer with the left stick**, turn off **Enable Gamepad** in the game, then map everything on the right stick here.
 - **Actions marked "Needs a key set in the game"** have no shortcut yet. Give them one in the game's settings, then click
   **Refresh from game**.
-- **Ship power** has no shortcut in the game, but you'll find it here under **Direct**. Turning it off takes a one-second
-  hold, so a bumped button can't cut it. After turning it on, check your modules: some may need switching on again,
-  starting with the generator.
 - **ALT clashes.** Strafe and roll use ALT by default, which changes what other held keys do. If two controls get in each
   other's way, give those actions a single key in the game.
+
+## Actions with no key
+
+These go through GHOST PROTOCOL, so they need no shortcut. Type a word such as "dock" in **Find an action**.
+
+| Area | What you can put on a button |
+|---|---|
+| **Throttle, Flight** | Set speeds, full reverse, stop, approach, fly or warp to what's ahead, warp to a beacon or your structure |
+| **Casting, Docking** | Start, commit or back out of a cast, dock, undock, refuel from the dock, empty the dock's hold |
+| **Ship** | Ship power, refuel from cargo, scan ahead, swap worn lenses, transponder mode |
+| **Cargo** | Stack everything, loot or take the nearest thing |
+| **Combat, Mining** | Lock the nearest ship or what's ahead, switch or unlock targets, mine what's ahead, stop all beams |
+| **Industry** | Collect, pause or resume jobs. It never collects Coolant |
+| **Fleet** | Start, join or leave, regroup, tag or broadcast your target, warp the fleet |
+| **Module power** | Power any module on or off by name. All modules with that name switch together |
+| **My group** | Power your own set of modules on or off. Make them in **Manage > Module groups** |
+
+- **"Ahead"** means the closest thing to where your ship's nose points, within 15 degrees. It isn't where the camera looks.
+- **(hold)** means holding the button for a second, so a bump can't do it. For power, a press turns it on and a hold turns
+  it off.
+- **Combat, mining, industry and fleet need more access.** Click **Allow extras**, then **Allow** in the game.
+- **Each one takes a moment.** The game answers in about a third of a second, and some actions ask it a few things first.
+- **Left out on purpose:** anything that destroys, jettisons or sells items, or spends from your wallet.
 
 ## Mappings
 
@@ -104,7 +126,8 @@ Everything else, such as mappings, sharing and the game link, works the same for
 ## Safety
 
 - It changes no game files, and lets go of every key when you stop or switch window.
-- It asks GHOST PROTOCOL for observe, navigation, ship, cargo and interface access. It never asks for your wallet.
+- It asks GHOST PROTOCOL for observe, navigation, ship, cargo, interface, combat, industry and fleet access. It never asks
+  for your wallet.
 
 ## Files
 
